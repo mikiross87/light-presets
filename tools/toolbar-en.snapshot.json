@@ -49,7 +49,7 @@
           },
           {
             "heading": "Presets",
-            "content": "Magical Glow, Divine Radiance, Arcane Ward, Portal, Storm, Alarm Ward, Aura, Hex, Antimagic Field, Magical Darkness (darkness source), Smoke Cloud (darkness source), Void"
+            "content": "Magical Glow, Divine Radiance, Arcane Ward, Portal, Storm, Alarm Ward, Aura, Hex, Antimagic Field, Magical Darkness (darkness source), Smoke Cloud (darkness source), Void (darkness source)"
           },
           {
             "paragraph": "Click to open this group. The pip marks the group holding your active preset."
@@ -1066,9 +1066,9 @@
     },
     {
       "name": "presetVoid",
-      "title": "Preset: Void",
+      "title": "Preset: Void (darkness source)",
       "toolclip": {
-        "heading": "Preset: Void",
+        "heading": "Preset: Void (darkness source)",
         "items": [
           {
             "paragraph": "A darkness source: a hole of absolute dark that swallows existing light. Voids, black holes, and rifts into nothing."

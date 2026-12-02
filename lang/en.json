@@ -126,7 +126,7 @@
         "Description": "A darkness source: a grey haze of thick smoke that dims everything inside it. Smoke bombs, burning buildings, or a vent pouring out fumes."
       },
       "presetVoid": {
-        "Name": "Void",
+        "Name": "Void (darkness source)",
         "Description": "A darkness source: a hole of absolute dark that swallows existing light. Voids, black holes, and rifts into nothing."
       }
     },
