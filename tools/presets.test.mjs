@@ -390,7 +390,17 @@ test("a preset click on the Light tool leaves the tool alone", async () => {
 });
 
 /** A selected light as the lighting layer holds it: a placeable with its document. */
-const light = (id, dim, { locked = false } = {}) => ({ document: { id, locked, config: { dim } } });
+const light = (id, dim, { locked = false, bright = 0 } = {}) => ({ document: { id, locked, config: { dim, bright } } });
+
+test("Shift-click keeps a light's size when its bright radius is the larger one", async () => {
+  // Core sizes a light by max(dim, bright); a restyle must not shrink or erase it.
+  const { lighting } = await loadPresetTools();
+  canvas.lighting.controlled = [light("brightOnly", 0, { bright: 30 }), light("brightLarger", 20, { bright: 40 })];
+  await clickPreset(lighting, "presetTorch", { shiftKey: true });
+  const [brightOnly, brightLarger] = sceneUpdates[0].updates;
+  assert.deepEqual([brightOnly.config.dim, brightOnly.config.bright], [30, 15]);
+  assert.deepEqual([brightLarger.config.dim, brightLarger.config.bright], [40, 20]);
+});
 
 test("Shift-click restyles every selected unlocked light in one update", async () => {
   const { lighting } = await loadPresetTools();
