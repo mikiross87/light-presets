@@ -265,7 +265,8 @@ test("the presets added for #71 exist with their animations", async () => {
   try {
     for ( const [name, expectedBright] of Object.entries(ratios) ) {
       const { createData } = presets.find(p => p.name === name);
-      Palette.isActivePreset = data => data === createData;
+      let matched = 0;
+      Palette.isActivePreset = data => data === createData && ++matched > 0;
       const brights = [];
       const preview = {
         document: { config: { dim: 40 }, updateSource: ({ config }) => brights.push(config.bright) },
@@ -273,6 +274,7 @@ test("the presets added for #71 exist with their animations", async () => {
         initializeLightSource() {}
       };
       foundry.canvas.layers.LightingLayer.prototype._updateDragPreview({ interactionData: { preview } });
+      assert.ok(matched > 0, `${name} was never matched as the active preset`);
       assert.deepEqual(brights, expectedBright === null ? [] : [expectedBright], name);
     }
   } finally {
