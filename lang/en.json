@@ -75,7 +75,7 @@
       },
       "presetSwampGas": {
         "Name": "Swamp Gas",
-        "Description": "A sickly yellow-green haze drifting in patches, with no bright core. Bogs, fens, and rotting crypts."
+        "Description": "A sickly yellow-green haze drifting in patches, with no bright core. Bogs, sewers, and poisoned air."
       },
       "presetLava": {
         "Name": "Lava Glow",
@@ -83,7 +83,7 @@
       },
       "presetLighthouse": {
         "Name": "Lighthouse",
-        "Description": "Warm white beams sweeping slowly around. Lighthouses, watchtowers, and signal fires."
+        "Description": "A warm white beam sweeping slowly around. Lighthouses, watchtowers, and signal fires."
       },
       "presetDivine": {
         "Name": "Divine Radiance",

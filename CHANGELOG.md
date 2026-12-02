@@ -19,12 +19,11 @@ a GM would never notice (CI, tooling, docs) needs no entry.
   the bright radius set from the preset. A darkness preset turns a light into a
   darkness source. Locked lights are skipped, and one Ctrl+Z undoes the whole
   restyle. (#52)
-- Seven new presets. Flame gets Lighthouse, a warm beam sweeping around, and
-  Atmosphere gets Swamp Gas, a drifting yellow-green haze. Magic gets Alarm
-  Ward, a red beacon turning, Aura, pale golden rings, Hex, sickly green
-  waves, and Antimagic Field, a faint grey-blue lattice. Magic also gets
-  Void, a third darkness source whose dark rings pull inward and carve light
-  away. (#71)
+- Seven new presets. Flame gets Lighthouse (a warm beam sweeping around) and
+  Atmosphere gets Swamp Gas (a drifting yellow-green haze). Magic gets Alarm
+  Ward (a turning red beacon), Aura (pale golden rings), Hex (sickly green
+  waves) and Antimagic Field (a faint grey-blue lattice), plus Void, a third
+  darkness source whose dark rings pull inward and carve light away. (#71)
 
 ### Fixed
 
