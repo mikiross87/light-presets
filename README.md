@@ -27,6 +27,7 @@ Requires **Foundry VTT V14** (built on the V14 placeable palette system). System
 | Campfire | Flame | Heavy flame animation, deep orange | half of dim |
 | Chimney | Flame | Hearth set into a wall — 180° spill that points the way you drag | 25% of dim |
 | Lava Glow | Flame | Deep red-orange, slow heavy flame | half of dim |
+| Lighthouse | Flame | Warm white beam sweeping around | half of dim |
 | Moonlight | Atmosphere | Pale steady blue-white, no animation | dim only |
 | Fog Bank | Atmosphere | Grey swirling fog, reads as atmosphere | dim only |
 | Fey Lights | Atmosphere | Soft pink fairy shimmer | dim only |
@@ -34,13 +35,19 @@ Requires **Foundry VTT V14** (built on the V14 placeable palette system). System
 | Starlight | Atmosphere | Single cold star-glint that twinkles | dim only |
 | Bioluminescence | Atmosphere | Slow cyan-green glow that swells and fades | dim only |
 | Underwater | Atmosphere | Sea-blue rings rippling outward | 25% of dim |
+| Swamp Gas | Atmosphere | Drifting yellow-green haze | dim only |
 | Magical Glow | Magic | Soft violet pulse | 25% of dim |
 | Divine Radiance | Magic | Warm golden sunburst pulse | 25% of dim |
 | Arcane Ward | Magic | Cool blue, hexagonal shield pattern | 25% of dim |
 | Portal | Magic | Violet inward spiral | 25% of dim |
 | Storm | Magic | Blue-white veins of crackling energy | half of dim |
+| Alarm Ward | Magic | Red light turning like a warning beacon | half of dim |
+| Aura | Magic | Pale golden rings radiating outward from a soft core | 25% of dim |
+| Hex | Magic | Sickly green waves | 25% of dim |
+| Antimagic Field | Magic | Faint grey-blue lattice | dim only |
 | Magical Darkness | Magic | A *darkness source* — carves gloom out of light | half of dim |
 | Smoke Cloud | Magic | A *darkness source* — grey haze of thick smoke | half of dim |
+| Void | Magic | A *darkness source* — dark rings pulling inward, carving light away | half of dim |
 
 Hover a group for a tooltip listing its presets, or any preset for a tooltip card describing the light and its exact settings (color, animation, intensity, attenuation), using Foundry's own localized animation names.
 
