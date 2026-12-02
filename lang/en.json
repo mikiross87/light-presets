@@ -103,11 +103,11 @@
       },
       "presetAlarmWard": {
         "Name": "Alarm Ward",
-        "Description": "Red light flashing like a siren. Trapped doors, guarded vaults, and magical alarms."
+        "Description": "Red light turning like a warning beacon. Alarm spells, tripped wards, and glyphs."
       },
       "presetAura": {
         "Name": "Aura",
-        "Description": "Soft golden light radiating outward in steady pulses. Blessings, protective auras, and holy presences."
+        "Description": "Pale golden rings radiating outward from a soft core. Protective auras, blessings, and holy presences."
       },
       "presetHex": {
         "Name": "Hex",
