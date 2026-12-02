@@ -12,6 +12,20 @@ a GM would never notice (CI, tooling, docs) needs no entry.
 
 ## [Unreleased]
 
+### Added
+
+- Shift-click a preset to restyle the lights you have selected. Each light
+  keeps its position, rotation and size and takes the preset's whole look, with
+  the bright radius set from the preset. A darkness preset turns a light into a
+  darkness source. Locked lights are skipped, and one Ctrl+Z undoes the whole
+  restyle. (#52)
+
+### Fixed
+
+- Clicking a preset while the Select tool is active now switches to the Light
+  tool, so the next drag places a light instead of drawing a selection box.
+  (#74)
+
 ## [1.4.0] - 2026-10-26
 
 ### Added

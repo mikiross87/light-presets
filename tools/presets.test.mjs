@@ -12,11 +12,11 @@ const LIGHT_ANIMATIONS = [
 ];
 const DARKNESS_ANIMATIONS = ["magicalGloom", "roiling", "hole", "denseSmoke"];
 
-function mergeObject(base, overrides) {
-  const out = structuredClone(base);
+function mergeObject(base, overrides, { inplace = true } = {}) {
+  const out = inplace ? base : structuredClone(base);
   for ( const [key, value] of Object.entries(overrides) ) {
     const isObject = value && (typeof value === "object") && !Array.isArray(value);
-    out[key] = isObject && out[key] && (typeof out[key] === "object") ? mergeObject(out[key], value) : value;
+    out[key] = isObject && out[key] && (typeof out[key] === "object") ? mergeObject(out[key], value, { inplace }) : value;
   }
   return out;
 }
@@ -57,9 +57,18 @@ function i18nStub() {
 // Shared across calls: main.js is imported once per process, so its Hooks.on registrations
 // land here on the first call only.
 const hooks = {};
+// Options of every ui.controls.activate call, and the toolbar of the last load, whose open
+// group (module state in main.js) clickPreset may leave behind.
+const activations = [];
+// Updates sent to the scene and warnings shown, reset on every load.
+const sceneUpdates = [];
+const warnings = [];
+let lastLighting;
 
 /** Load scripts/main.js against minimal Foundry stubs and return every preset tool, group by group. */
 async function loadPresetTools() {
+  // Close a group a previous test left open (module state), while its stubs are still in place.
+  lastLighting?.tools.lightPresetBack?.onChange();
   globalThis.Hooks = { on: (name, fn) => hooks[name] = fn, once: (name, fn) => hooks[name] = fn };
   globalThis.foundry = {
     utils: {
@@ -70,7 +79,7 @@ async function loadPresetTools() {
     canvas: { layers: { LightingLayer: class { _updateDragPreview() {} } } },
     applications: {
       api: { ApplicationV2: class {} },
-      sheets: { palette: { AmbientLightPalette: { isActivePreset: () => false } } }
+      sheets: { palette: { AmbientLightPalette: { SETTING_KEY: "ambientLightPalette", isActivePreset: () => false } } }
     }
   };
   const labelled = keys => Object.fromEntries(keys.map(key => [key, { label: key }]));
@@ -94,15 +103,31 @@ async function loadPresetTools() {
       get: (namespace, key) => values.has(key) ? values.get(key) : registered[key].default,
       set: async (namespace, key, value) => {
         values.set(key, value);
-        registered[key].onChange?.(value);
+        registered[key]?.onChange?.(value);
         return value;
       }
     }
   };
   const lighting = { tools: {} };
-  globalThis.ui = { controls: { controls: { lighting }, render() {} } };
+  globalThis.ui = {
+    controls: {
+      controls: { lighting },
+      // Read at call time: toolbarText() swaps in a fresh lighting object.
+      get tools() { return this.controls.lighting.tools; },
+      activate: options => activations.push(options),
+      render() {}
+    }
+  };
+  globalThis.game.activeTool = "select";
+  activations.length = sceneUpdates.length = warnings.length = 0;
+  globalThis.canvas = {
+    lighting: { controlled: [] },
+    scene: { updateEmbeddedDocuments: async (type, updates) => { sceneUpdates.push({ type, updates }); } }
+  };
+  globalThis.ui.notifications = { warn: message => warnings.push(message) };
   await import("../scripts/main.js");
 
+  lastLighting = lighting;
   hooks.init();
   hooks.getSceneControlButtons({ lighting });
   const groups = Object.values(lighting.tools);
@@ -115,6 +140,18 @@ async function loadPresetTools() {
   // the next call should start from the top level as a fresh toolbar does.
   lighting.tools.lightPresetBack.onChange();
   return { presets, hooks, lighting, menus };
+}
+
+/** Click a preset's button as core does: open its group if needed, then fire the tool's onChange. */
+async function clickPreset(lighting, name, { shiftKey = false } = {}) {
+  if ( !lighting.tools[name] ) {
+    for ( const group of Object.values(lighting.tools) ) {
+      group.onChange();
+      if ( lighting.tools[name] ) break;
+    }
+  }
+  const target = { closest: () => ({ dataset: { tool: name } }) };
+  return await lighting.tools[name].onChange({ shiftKey, target }, true);
 }
 
 test("every preset's animation is one V14 defines for its kind of source", async () => {
@@ -174,6 +211,9 @@ test("toolbar text matches the English snapshot", async () => {
 test("every module string comes from lang/en.json, and every entry there is used", async () => {
   requestedKeys.clear();
   await toolbarText();
+  // The warning is only requested when a Shift-click finds nothing to restyle.
+  const { lighting } = await loadPresetTools();
+  await clickPreset(lighting, "presetTorch", { shiftKey: true });
   const own = [...requestedKeys].filter(k => k.startsWith("LIGHTPRESETS."));
   assert.ok(own.length, "the module requests no LIGHTPRESETS.* keys");
   const table = existsSync(EN_PATH) ? flatten(JSON.parse(readFileSync(EN_PATH, "utf8"))) : {};
@@ -332,4 +372,96 @@ test("the Configure Presets dialog escapes translated names", async () => {
   assert.ok(html.includes("Torch &lt;b&gt;"), "preset name is escaped");
   assert.ok(html.includes("Flame &amp; Co"), "group name is escaped");
   assert.ok(!html.includes("<b>"));
+});
+
+test("a preset click on the Select tool switches to the Light tool", async () => {
+  const { lighting } = await loadPresetTools();
+  activations.length = 0; game.activeTool = "select";
+  await clickPreset(lighting, "presetTorch");
+  assert.deepEqual(activations, [{ tool: "light" }]);
+  assert.deepEqual(game.settings.get("core", "ambientLightPalette"), lighting.tools.presetTorch.createData);
+});
+
+test("a preset click on the Light tool leaves the tool alone", async () => {
+  const { lighting } = await loadPresetTools();
+  activations.length = 0; game.activeTool = "light";
+  await clickPreset(lighting, "presetTorch");
+  assert.deepEqual(activations, []);
+});
+
+/** A selected light as the lighting layer holds it: a placeable with its document. */
+const light = (id, dim, { locked = false, bright = 0 } = {}) => ({ document: { id, locked, config: { dim, bright } } });
+
+test("Shift-click keeps a light's size when its bright radius is the larger one", async () => {
+  // Core sizes a light by max(dim, bright); a restyle must not shrink or erase it.
+  const { lighting } = await loadPresetTools();
+  canvas.lighting.controlled = [light("brightOnly", 0, { bright: 30 }), light("brightLarger", 20, { bright: 40 })];
+  await clickPreset(lighting, "presetTorch", { shiftKey: true });
+  const [brightOnly, brightLarger] = sceneUpdates[0].updates;
+  assert.deepEqual([brightOnly.config.dim, brightOnly.config.bright], [30, 15]);
+  assert.deepEqual([brightLarger.config.dim, brightLarger.config.bright], [40, 20]);
+});
+
+test("Shift-click restyles every selected unlocked light in one update", async () => {
+  const { lighting } = await loadPresetTools();
+  canvas.lighting.controlled = [light("a", 20), light("b", 0), light("c", 40, { locked: true })];
+  lighting.tools.lightPresetGroup_flame.onChange();
+  const createDataBefore = structuredClone(lighting.tools.presetChimney.createData);
+  await clickPreset(lighting, "presetChimney", { shiftKey: true });
+  assert.equal(sceneUpdates.length, 1);
+  const { type, updates } = sceneUpdates[0];
+  assert.equal(type, "AmbientLight");
+  assert.deepEqual(updates.map(u => u._id), ["a", "b"]);
+  assert.equal(updates[0].config.dim, 20);
+  assert.equal(updates[0].config.bright, 5);    // Chimney ratio 0.25
+  assert.equal(updates[0].config.angle, 180);
+  assert.equal(updates[1].config.bright, 0);    // dim 0 -> bright 0
+  assert.deepEqual(updates[0].config, { ...createDataBefore.config, dim: 20, bright: 5 });
+  assert.deepEqual(lighting.tools.presetChimney.createData, createDataBefore);   // the preset is never mutated
+  assert.deepEqual(updates[0].flags, { "light-presets": { preset: "presetChimney" } });
+  for ( const u of updates ) assert.deepEqual(Object.keys(u).sort(), ["_id", "config", "flags"]);
+  assert.deepEqual(warnings, []);
+});
+
+test("Shift-click with a dim-only preset gives bright 0", async () => {
+  const { lighting } = await loadPresetTools();
+  canvas.lighting.controlled = [light("a", 30)];
+  await clickPreset(lighting, "presetFog", { shiftKey: true });
+  const [update] = sceneUpdates[0].updates;
+  assert.equal(update.config.dim, 30);
+  assert.equal(update.config.bright, 0);
+  assert.equal(update.config.animation.type, "fog");
+});
+
+test("Shift-click a darkness preset turns a light into a darkness source", async () => {
+  const { lighting } = await loadPresetTools();
+  canvas.lighting.controlled = [light("a", 30)];
+  await clickPreset(lighting, "presetDarkness", { shiftKey: true });
+  const [update] = sceneUpdates[0].updates;
+  assert.equal(update.config.negative, true);
+  assert.equal(update.config.dim, 30);
+  assert.deepEqual(update.flags, { "light-presets": { preset: "presetDarkness" } });
+});
+
+test("Shift-click with nothing to restyle warns and changes nothing", async () => {
+  const { lighting } = await loadPresetTools();
+  const expected = JSON.parse(readFileSync(EN_PATH, "utf8")).LIGHTPRESETS.Notify.NoLightsSelected;
+  for ( const controlled of [[], [light("x", 10, { locked: true })]] ) {
+    canvas.lighting.controlled = controlled;
+    warnings.length = 0;
+    await clickPreset(lighting, "presetTorch", { shiftKey: true });
+    assert.deepEqual(sceneUpdates, []);
+    assert.deepEqual(warnings, [expected]);
+  }
+});
+
+test("Shift-click leaves the palette and the tool alone", async () => {
+  const { lighting } = await loadPresetTools();
+  const before = { marker: "before" };
+  await game.settings.set("core", "ambientLightPalette", before);
+  game.activeTool = "select";
+  canvas.lighting.controlled = [light("a", 20)];
+  await clickPreset(lighting, "presetTorch", { shiftKey: true });
+  assert.equal(game.settings.get("core", "ambientLightPalette"), before);
+  assert.deepEqual(activations, []);
 });
