@@ -11,7 +11,7 @@
           },
           {
             "heading": "Presets",
-            "content": "Candle, Torch, Lantern, Bullseye Lantern (cone), Campfire, Chimney (cone), Lava Glow"
+            "content": "Candle, Torch, Lantern, Bullseye Lantern (cone), Campfire, Chimney (cone), Lava Glow, Lighthouse"
           },
           {
             "paragraph": "Click to open this group. The pip marks the group holding your active preset."
@@ -30,7 +30,7 @@
           },
           {
             "heading": "Presets",
-            "content": "Moonlight, Fog Bank, Fey Lights, Ghostly, Starlight, Bioluminescence, Underwater"
+            "content": "Moonlight, Fog Bank, Fey Lights, Ghostly, Starlight, Bioluminescence, Underwater, Swamp Gas"
           },
           {
             "paragraph": "Click to open this group. The pip marks the group holding your active preset."
@@ -45,11 +45,11 @@
         "heading": "Light Presets: Magic",
         "items": [
           {
-            "paragraph": "Arcane and divine light, plus two darkness sources."
+            "paragraph": "Arcane and divine light, plus three darkness sources."
           },
           {
             "heading": "Presets",
-            "content": "Magical Glow, Divine Radiance, Arcane Ward, Portal, Storm, Magical Darkness (darkness source), Smoke Cloud (darkness source)"
+            "content": "Magical Glow, Divine Radiance, Arcane Ward, Portal, Storm, Alarm Ward, Aura, Hex, Antimagic Field, Magical Darkness (darkness source), Smoke Cloud (darkness source), Void (darkness source)"
           },
           {
             "paragraph": "Click to open this group. The pip marks the group holding your active preset."
@@ -331,6 +331,41 @@
           }
         ]
       }
+    },
+    {
+      "name": "presetLighthouse",
+      "title": "Preset: Lighthouse",
+      "toolclip": {
+        "heading": "Preset: Lighthouse",
+        "items": [
+          {
+            "paragraph": "A warm white beam sweeping slowly around. Lighthouses, watchtowers, and signal fires."
+          },
+          {
+            "heading": "Color",
+            "content": "#fff2c8"
+          },
+          {
+            "heading": "Animation",
+            "content": "revolving — speed 2, intensity 5"
+          },
+          {
+            "heading": "Intensity",
+            "content": "alpha 0.5, luminosity 0.5"
+          },
+          {
+            "heading": "Attenuation",
+            "content": "0.4 (higher = softer edge)"
+          },
+          {
+            "heading": "Dim/bright radius",
+            "content": "set by your drag distance; bright is half the dim radius"
+          },
+          {
+            "paragraph": "Click to make this the default for new lights, then drag on the canvas to place one. Shift-click to restyle the selected lights."
+          }
+        ]
+      }
     }
   ],
   "lightPresetGroup_atmosphere": [
@@ -590,6 +625,41 @@
           }
         ]
       }
+    },
+    {
+      "name": "presetSwampGas",
+      "title": "Preset: Swamp Gas",
+      "toolclip": {
+        "heading": "Preset: Swamp Gas",
+        "items": [
+          {
+            "paragraph": "A sickly yellow-green haze drifting in patches, with no bright core. Bogs, sewers, and poisoned air."
+          },
+          {
+            "heading": "Color",
+            "content": "#a6c24a"
+          },
+          {
+            "heading": "Animation",
+            "content": "smokepatch — speed 1, intensity 5"
+          },
+          {
+            "heading": "Intensity",
+            "content": "alpha 0.45, luminosity 0.35"
+          },
+          {
+            "heading": "Attenuation",
+            "content": "0.7 (higher = softer edge)"
+          },
+          {
+            "heading": "Dim/bright radius",
+            "content": "dim only — no bright core; your drag sets the dim radius"
+          },
+          {
+            "paragraph": "Click to make this the default for new lights, then drag on the canvas to place one. Shift-click to restyle the selected lights."
+          }
+        ]
+      }
     }
   ],
   "lightPresetGroup_magic": [
@@ -781,6 +851,146 @@
       }
     },
     {
+      "name": "presetAlarmWard",
+      "title": "Preset: Alarm Ward",
+      "toolclip": {
+        "heading": "Preset: Alarm Ward",
+        "items": [
+          {
+            "paragraph": "Red light turning like a warning beacon. Alarm spells, tripped wards, and glyphs."
+          },
+          {
+            "heading": "Color",
+            "content": "#e0412f"
+          },
+          {
+            "heading": "Animation",
+            "content": "siren — speed 5, intensity 5"
+          },
+          {
+            "heading": "Intensity",
+            "content": "alpha 0.5, luminosity 0.5"
+          },
+          {
+            "heading": "Attenuation",
+            "content": "0.45 (higher = softer edge)"
+          },
+          {
+            "heading": "Dim/bright radius",
+            "content": "set by your drag distance; bright is half the dim radius"
+          },
+          {
+            "paragraph": "Click to make this the default for new lights, then drag on the canvas to place one. Shift-click to restyle the selected lights."
+          }
+        ]
+      }
+    },
+    {
+      "name": "presetAura",
+      "title": "Preset: Aura",
+      "toolclip": {
+        "heading": "Preset: Aura",
+        "items": [
+          {
+            "paragraph": "Pale golden rings radiating outward from a soft core. Protective auras, blessings, and holy presences."
+          },
+          {
+            "heading": "Color",
+            "content": "#f2e6b3"
+          },
+          {
+            "heading": "Animation",
+            "content": "emanation — speed 2, intensity 4"
+          },
+          {
+            "heading": "Intensity",
+            "content": "alpha 0.5, luminosity 0.5"
+          },
+          {
+            "heading": "Attenuation",
+            "content": "0.5 (higher = softer edge)"
+          },
+          {
+            "heading": "Dim/bright radius",
+            "content": "set by your drag distance; bright is 25% of the dim radius"
+          },
+          {
+            "paragraph": "Click to make this the default for new lights, then drag on the canvas to place one. Shift-click to restyle the selected lights."
+          }
+        ]
+      }
+    },
+    {
+      "name": "presetHex",
+      "title": "Preset: Hex",
+      "toolclip": {
+        "heading": "Preset: Hex",
+        "items": [
+          {
+            "paragraph": "Sickly green waves rolling outward from the centre. Curses, witch-marks, and hexed ground."
+          },
+          {
+            "heading": "Color",
+            "content": "#7cc24a"
+          },
+          {
+            "heading": "Animation",
+            "content": "witchwave — speed 2, intensity 5"
+          },
+          {
+            "heading": "Intensity",
+            "content": "alpha 0.5, luminosity 0.5"
+          },
+          {
+            "heading": "Attenuation",
+            "content": "0.5 (higher = softer edge)"
+          },
+          {
+            "heading": "Dim/bright radius",
+            "content": "set by your drag distance; bright is 25% of the dim radius"
+          },
+          {
+            "paragraph": "Click to make this the default for new lights, then drag on the canvas to place one. Shift-click to restyle the selected lights."
+          }
+        ]
+      }
+    },
+    {
+      "name": "presetAntimagic",
+      "title": "Preset: Antimagic Field",
+      "toolclip": {
+        "heading": "Preset: Antimagic Field",
+        "items": [
+          {
+            "paragraph": "A faint grey-blue grid with no bright core. Zones where magic is suppressed, and null-magic wards."
+          },
+          {
+            "heading": "Color",
+            "content": "#8aa3b8"
+          },
+          {
+            "heading": "Animation",
+            "content": "grid — speed 1, intensity 3"
+          },
+          {
+            "heading": "Intensity",
+            "content": "alpha 0.35, luminosity 0.35"
+          },
+          {
+            "heading": "Attenuation",
+            "content": "0.6 (higher = softer edge)"
+          },
+          {
+            "heading": "Dim/bright radius",
+            "content": "dim only — no bright core; your drag sets the dim radius"
+          },
+          {
+            "paragraph": "Click to make this the default for new lights, then drag on the canvas to place one. Shift-click to restyle the selected lights."
+          }
+        ]
+      }
+    },
+    {
       "name": "presetDarkness",
       "title": "Preset: Magical Darkness (darkness source)",
       "toolclip": {
@@ -835,6 +1045,41 @@
           {
             "heading": "Animation",
             "content": "denseSmoke — speed 2, intensity 5"
+          },
+          {
+            "heading": "Intensity",
+            "content": "alpha 0.5, luminosity 0.5"
+          },
+          {
+            "heading": "Attenuation",
+            "content": "0.5 (higher = softer edge)"
+          },
+          {
+            "heading": "Dim/bright radius",
+            "content": "set by your drag distance; bright is half the dim radius"
+          },
+          {
+            "paragraph": "Click to make this the default for new lights, then drag on the canvas to place one. Shift-click to restyle the selected lights."
+          }
+        ]
+      }
+    },
+    {
+      "name": "presetVoid",
+      "title": "Preset: Void (darkness source)",
+      "toolclip": {
+        "heading": "Preset: Void (darkness source)",
+        "items": [
+          {
+            "paragraph": "A darkness source: a hole of absolute dark that swallows existing light. Voids, black holes, and rifts into nothing."
+          },
+          {
+            "heading": "Type",
+            "content": "Darkness source (removes light)"
+          },
+          {
+            "heading": "Animation",
+            "content": "hole — speed 2, intensity 5"
           },
           {
             "heading": "Intensity",

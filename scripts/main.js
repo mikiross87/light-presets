@@ -214,6 +214,18 @@ const PRESETS = {
       animation: { type: "wave", speed: 1, intensity: 2 }
     }
   },
+  presetSwampGas: {
+    group: "atmosphere",
+    brightRatio: 0,
+    icon: "fa-solid fa-smog",
+    config: {
+      color: "#a6c24a",
+      alpha: 0.45,
+      luminosity: 0.35,
+      attenuation: 0.7,
+      animation: { type: "smokepatch", speed: 1, intensity: 5 }
+    }
+  },
   presetLava: {
     group: "flame",
     icon: "fa-solid fa-volcano",
@@ -223,6 +235,15 @@ const PRESETS = {
       luminosity: 0.6,
       attenuation: 0.4,
       animation: { type: "flame", speed: 2, intensity: 7 }
+    }
+  },
+  presetLighthouse: {
+    group: "flame",
+    icon: "fa-solid fa-lighthouse",
+    config: {
+      color: "#fff2c8",
+      attenuation: 0.4,
+      animation: { type: "revolving", speed: 2, intensity: 5 }
     }
   },
   presetDivine: {
@@ -264,6 +285,47 @@ const PRESETS = {
       animation: { type: "energy", speed: 5, intensity: 6 }
     }
   },
+  presetAlarmWard: {
+    group: "magic",
+    icon: "fa-solid fa-siren-on",
+    config: {
+      color: "#e0412f",
+      attenuation: 0.45,
+      animation: { type: "siren", speed: 5, intensity: 5 }
+    }
+  },
+  presetAura: {
+    group: "magic",
+    brightRatio: 0.25,
+    icon: "fa-solid fa-person-rays",
+    config: {
+      color: "#f2e6b3",
+      attenuation: 0.5,
+      animation: { type: "emanation", speed: 2, intensity: 4 }
+    }
+  },
+  presetHex: {
+    group: "magic",
+    brightRatio: 0.25,
+    icon: "fa-solid fa-hat-witch",
+    config: {
+      color: "#7cc24a",
+      attenuation: 0.5,
+      animation: { type: "witchwave", speed: 2, intensity: 5 }
+    }
+  },
+  presetAntimagic: {
+    group: "magic",
+    brightRatio: 0,
+    icon: "fa-solid fa-shield-slash",
+    config: {
+      color: "#8aa3b8",
+      alpha: 0.35,
+      luminosity: 0.35,
+      attenuation: 0.6,
+      animation: { type: "grid", speed: 1, intensity: 3 }
+    }
+  },
   presetDarkness: {
     group: "magic",
     icon: "fa-solid fa-eclipse",
@@ -279,6 +341,14 @@ const PRESETS = {
       negative: true,
       color: "#5a5a5a",
       animation: { type: "denseSmoke", speed: 2, intensity: 5 }
+    }
+  },
+  presetVoid: {
+    group: "magic",
+    icon: "fa-solid fa-empty-set",
+    config: {
+      negative: true,
+      animation: { type: "hole", speed: 2, intensity: 5 }
     }
   }
 };
