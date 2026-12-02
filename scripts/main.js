@@ -284,12 +284,36 @@ const PRESETS = {
 };
 
 /**
+ * Apply a preset to every selected, unlocked light in one update. Each light keeps its own
+ * dim radius, position and rotation; the bright radius follows the preset's ratio (#52).
+ */
+async function restyleSelected(name) {
+  const { config, brightRatio } = REGISTERED.get(name);
+  const lights = canvas.lighting.controlled.filter(light => !light.document.locked);
+  if ( !lights.length ) {
+    ui.notifications.warn(t("Notify.NoLightsSelected"));
+    return;
+  }
+  const updates = lights.map(({ document }) => {
+    const { dim } = document.config;
+    return {
+      _id: document.id,
+      config: foundry.utils.mergeObject(config, { dim, bright: dim * brightRatio }, { inplace: false }),
+      flags: { [MODULE_ID]: { preset: name } }
+    };
+  });
+  await canvas.scene.updateEmbeddedDocuments("AmbientLight", updates);
+}
+
+/**
  * Mirror of core WallPalette.onClickPreset, targeting the ambient light palette, plus a
  * switch to the Light tool: the lighting toolbar opens on Select, where a drag draws nothing (#74).
+ * Shift-click restyles the selected lights instead (#52).
  */
 function onClickPreset(event) {
   const { tool } = event.target.closest("[data-tool]")?.dataset ?? {};
   if ( !tool ) return;
+  if ( event.shiftKey ) return restyleSelected(tool);
   const preset = foundry.utils.deepClone(ui.controls.tools[tool].createData);
   const Palette = foundry.applications.sheets.palette.AmbientLightPalette;
   game.settings.set("core", Palette.SETTING_KEY, preset);

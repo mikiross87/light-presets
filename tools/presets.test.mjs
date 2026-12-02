@@ -60,6 +60,9 @@ const hooks = {};
 // Options of every ui.controls.activate call, and the toolbar of the last load, whose open
 // group (module state in main.js) clickPreset may leave behind.
 const activations = [];
+// Updates sent to the scene and warnings shown, reset on every load.
+const sceneUpdates = [];
+const warnings = [];
 let lastLighting;
 
 /** Load scripts/main.js against minimal Foundry stubs and return every preset tool, group by group. */
@@ -116,6 +119,12 @@ async function loadPresetTools() {
     }
   };
   globalThis.game.activeTool = "select";
+  activations.length = sceneUpdates.length = warnings.length = 0;
+  globalThis.canvas = {
+    lighting: { controlled: [] },
+    scene: { updateEmbeddedDocuments: async (type, updates) => { sceneUpdates.push({ type, updates }); } }
+  };
+  globalThis.ui.notifications = { warn: message => warnings.push(message) };
   await import("../scripts/main.js");
 
   lastLighting = lighting;
@@ -202,6 +211,9 @@ test("toolbar text matches the English snapshot", async () => {
 test("every module string comes from lang/en.json, and every entry there is used", async () => {
   requestedKeys.clear();
   await toolbarText();
+  // The warning is only requested when a Shift-click finds nothing to restyle.
+  const { lighting } = await loadPresetTools();
+  await clickPreset(lighting, "presetTorch", { shiftKey: true });
   const own = [...requestedKeys].filter(k => k.startsWith("LIGHTPRESETS."));
   assert.ok(own.length, "the module requests no LIGHTPRESETS.* keys");
   const table = existsSync(EN_PATH) ? flatten(JSON.parse(readFileSync(EN_PATH, "utf8"))) : {};
@@ -374,5 +386,68 @@ test("a preset click on the Light tool leaves the tool alone", async () => {
   const { lighting } = await loadPresetTools();
   activations.length = 0; game.activeTool = "light";
   await clickPreset(lighting, "presetTorch");
+  assert.deepEqual(activations, []);
+});
+
+/** A selected light as the lighting layer holds it: a placeable with its document. */
+const light = (id, dim, { locked = false } = {}) => ({ document: { id, locked, config: { dim } } });
+
+test("Shift-click restyles every selected unlocked light in one update", async () => {
+  const { lighting } = await loadPresetTools();
+  canvas.lighting.controlled = [light("a", 20), light("b", 0), light("c", 40, { locked: true })];
+  await clickPreset(lighting, "presetChimney", { shiftKey: true });
+  assert.equal(sceneUpdates.length, 1);
+  const { type, updates } = sceneUpdates[0];
+  assert.equal(type, "AmbientLight");
+  assert.deepEqual(updates.map(u => u._id), ["a", "b"]);
+  assert.equal(updates[0].config.dim, 20);
+  assert.equal(updates[0].config.bright, 5);    // Chimney ratio 0.25
+  assert.equal(updates[0].config.angle, 180);
+  assert.equal(updates[1].config.bright, 0);    // dim 0 -> bright 0
+  assert.deepEqual(updates[0].flags, { "light-presets": { preset: "presetChimney" } });
+  for ( const u of updates ) assert.deepEqual(Object.keys(u).sort(), ["_id", "config", "flags"]);
+  assert.deepEqual(warnings, []);
+});
+
+test("Shift-click with a dim-only preset gives bright 0", async () => {
+  const { lighting } = await loadPresetTools();
+  canvas.lighting.controlled = [light("a", 30)];
+  await clickPreset(lighting, "presetFog", { shiftKey: true });
+  const [update] = sceneUpdates[0].updates;
+  assert.equal(update.config.dim, 30);
+  assert.equal(update.config.bright, 0);
+  assert.equal(update.config.animation.type, "fog");
+});
+
+test("Shift-click a darkness preset turns a light into a darkness source", async () => {
+  const { lighting } = await loadPresetTools();
+  canvas.lighting.controlled = [light("a", 30)];
+  await clickPreset(lighting, "presetDarkness", { shiftKey: true });
+  const [update] = sceneUpdates[0].updates;
+  assert.equal(update.config.negative, true);
+  assert.equal(update.config.dim, 30);
+  assert.deepEqual(update.flags, { "light-presets": { preset: "presetDarkness" } });
+});
+
+test("Shift-click with nothing to restyle warns and changes nothing", async () => {
+  const { lighting } = await loadPresetTools();
+  const expected = JSON.parse(readFileSync(EN_PATH, "utf8")).LIGHTPRESETS.Notify.NoLightsSelected;
+  for ( const controlled of [[], [light("x", 10, { locked: true })]] ) {
+    canvas.lighting.controlled = controlled;
+    warnings.length = 0;
+    await clickPreset(lighting, "presetTorch", { shiftKey: true });
+    assert.deepEqual(sceneUpdates, []);
+    assert.deepEqual(warnings, [expected]);
+  }
+});
+
+test("Shift-click leaves the palette and the tool alone", async () => {
+  const { lighting } = await loadPresetTools();
+  const before = { marker: "before" };
+  await game.settings.set("core", "ambientLightPalette", before);
+  game.activeTool = "select";
+  canvas.lighting.controlled = [light("a", 20)];
+  await clickPreset(lighting, "presetTorch", { shiftKey: true });
+  assert.equal(game.settings.get("core", "ambientLightPalette"), before);
   assert.deepEqual(activations, []);
 });
