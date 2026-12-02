@@ -101,7 +101,7 @@
             "content": "set by your drag distance; bright is half the dim radius"
           },
           {
-            "paragraph": "Click to make this the default for new lights, then drag on the canvas to place one."
+            "paragraph": "Click to make this the default for new lights, then drag on the canvas to place one. Shift-click to restyle the selected lights."
           }
         ]
       }
@@ -136,7 +136,7 @@
             "content": "set by your drag distance; bright is half the dim radius"
           },
           {
-            "paragraph": "Click to make this the default for new lights, then drag on the canvas to place one."
+            "paragraph": "Click to make this the default for new lights, then drag on the canvas to place one. Shift-click to restyle the selected lights."
           }
         ]
       }
@@ -171,7 +171,7 @@
             "content": "set by your drag distance; bright is half the dim radius"
           },
           {
-            "paragraph": "Click to make this the default for new lights, then drag on the canvas to place one."
+            "paragraph": "Click to make this the default for new lights, then drag on the canvas to place one. Shift-click to restyle the selected lights."
           }
         ]
       }
@@ -214,7 +214,7 @@
             "content": "set by your drag distance; bright is half the dim radius"
           },
           {
-            "paragraph": "Click to make this the default for new lights, then drag on the canvas to place one."
+            "paragraph": "Click to make this the default for new lights, then drag on the canvas to place one. Shift-click to restyle the selected lights."
           }
         ]
       }
@@ -249,7 +249,7 @@
             "content": "set by your drag distance; bright is half the dim radius"
           },
           {
-            "paragraph": "Click to make this the default for new lights, then drag on the canvas to place one."
+            "paragraph": "Click to make this the default for new lights, then drag on the canvas to place one. Shift-click to restyle the selected lights."
           }
         ]
       }
@@ -292,7 +292,7 @@
             "content": "set by your drag distance; bright is 25% of the dim radius"
           },
           {
-            "paragraph": "Click to make this the default for new lights, then drag on the canvas to place one."
+            "paragraph": "Click to make this the default for new lights, then drag on the canvas to place one. Shift-click to restyle the selected lights."
           }
         ]
       }
@@ -327,7 +327,7 @@
             "content": "set by your drag distance; bright is half the dim radius"
           },
           {
-            "paragraph": "Click to make this the default for new lights, then drag on the canvas to place one."
+            "paragraph": "Click to make this the default for new lights, then drag on the canvas to place one. Shift-click to restyle the selected lights."
           }
         ]
       }
@@ -376,7 +376,7 @@
             "content": "dim only — no bright core; your drag sets the dim radius"
           },
           {
-            "paragraph": "Click to make this the default for new lights, then drag on the canvas to place one."
+            "paragraph": "Click to make this the default for new lights, then drag on the canvas to place one. Shift-click to restyle the selected lights."
           }
         ]
       }
@@ -411,7 +411,7 @@
             "content": "dim only — no bright core; your drag sets the dim radius"
           },
           {
-            "paragraph": "Click to make this the default for new lights, then drag on the canvas to place one."
+            "paragraph": "Click to make this the default for new lights, then drag on the canvas to place one. Shift-click to restyle the selected lights."
           }
         ]
       }
@@ -446,7 +446,7 @@
             "content": "dim only — no bright core; your drag sets the dim radius"
           },
           {
-            "paragraph": "Click to make this the default for new lights, then drag on the canvas to place one."
+            "paragraph": "Click to make this the default for new lights, then drag on the canvas to place one. Shift-click to restyle the selected lights."
           }
         ]
       }
@@ -481,7 +481,7 @@
             "content": "dim only — no bright core; your drag sets the dim radius"
           },
           {
-            "paragraph": "Click to make this the default for new lights, then drag on the canvas to place one."
+            "paragraph": "Click to make this the default for new lights, then drag on the canvas to place one. Shift-click to restyle the selected lights."
           }
         ]
       }
@@ -516,7 +516,7 @@
             "content": "dim only — no bright core; your drag sets the dim radius"
           },
           {
-            "paragraph": "Click to make this the default for new lights, then drag on the canvas to place one."
+            "paragraph": "Click to make this the default for new lights, then drag on the canvas to place one. Shift-click to restyle the selected lights."
           }
         ]
       }
@@ -551,7 +551,7 @@
             "content": "dim only — no bright core; your drag sets the dim radius"
           },
           {
-            "paragraph": "Click to make this the default for new lights, then drag on the canvas to place one."
+            "paragraph": "Click to make this the default for new lights, then drag on the canvas to place one. Shift-click to restyle the selected lights."
           }
         ]
       }
@@ -586,7 +586,7 @@
             "content": "set by your drag distance; bright is 25% of the dim radius"
           },
           {
-            "paragraph": "Click to make this the default for new lights, then drag on the canvas to place one."
+            "paragraph": "Click to make this the default for new lights, then drag on the canvas to place one. Shift-click to restyle the selected lights."
           }
         ]
       }
@@ -635,7 +635,7 @@
             "content": "set by your drag distance; bright is 25% of the dim radius"
           },
           {
-            "paragraph": "Click to make this the default for new lights, then drag on the canvas to place one."
+            "paragraph": "Click to make this the default for new lights, then drag on the canvas to place one. Shift-click to restyle the selected lights."
           }
         ]
       }
@@ -670,7 +670,7 @@
             "content": "set by your drag distance; bright is 25% of the dim radius"
           },
           {
-            "paragraph": "Click to make this the default for new lights, then drag on the canvas to place one."
+            "paragraph": "Click to make this the default for new lights, then drag on the canvas to place one. Shift-click to restyle the selected lights."
           }
         ]
       }
@@ -705,7 +705,7 @@
             "content": "set by your drag distance; bright is 25% of the dim radius"
           },
           {
-            "paragraph": "Click to make this the default for new lights, then drag on the canvas to place one."
+            "paragraph": "Click to make this the default for new lights, then drag on the canvas to place one. Shift-click to restyle the selected lights."
           }
         ]
       }
@@ -740,7 +740,7 @@
             "content": "set by your drag distance; bright is 25% of the dim radius"
           },
           {
-            "paragraph": "Click to make this the default for new lights, then drag on the canvas to place one."
+            "paragraph": "Click to make this the default for new lights, then drag on the canvas to place one. Shift-click to restyle the selected lights."
           }
         ]
       }
@@ -775,7 +775,7 @@
             "content": "set by your drag distance; bright is half the dim radius"
           },
           {
-            "paragraph": "Click to make this the default for new lights, then drag on the canvas to place one."
+            "paragraph": "Click to make this the default for new lights, then drag on the canvas to place one. Shift-click to restyle the selected lights."
           }
         ]
       }
@@ -810,7 +810,7 @@
             "content": "set by your drag distance; bright is half the dim radius"
           },
           {
-            "paragraph": "Click to make this the default for new lights, then drag on the canvas to place one."
+            "paragraph": "Click to make this the default for new lights, then drag on the canvas to place one. Shift-click to restyle the selected lights."
           }
         ]
       }
@@ -849,7 +849,7 @@
             "content": "set by your drag distance; bright is half the dim radius"
           },
           {
-            "paragraph": "Click to make this the default for new lights, then drag on the canvas to place one."
+            "paragraph": "Click to make this the default for new lights, then drag on the canvas to place one. Shift-click to restyle the selected lights."
           }
         ]
       }

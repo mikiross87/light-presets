@@ -8,7 +8,9 @@
 
 Light presets for the Foundry VTT lighting toolbar — the same workflow the core wall tools give you (solid, terrain, door, …), but for ambient lights.
 
-Pick a preset, then drag on the canvas: every light you draw uses that preset until you pick another. The active preset shows an indicator pip, exactly like the wall type buttons, and your choice persists across reloads.
+Pick a preset, then drag on the canvas: every light you draw uses that preset until you pick another. Clicking a preset also switches you to the Light tool if the Select tool was active, so the next drag places a light. The active preset shows an indicator pip, exactly like the wall type buttons, and your choice persists across reloads.
+
+To restyle lights that are already on the scene, select them and Shift-click a preset. Each light keeps its position, rotation, dim radius, wall, vision and hidden settings and elevation, and takes the preset's color, animation and cone angle; its bright radius is set from the preset's ratio of the light's dim radius. Locked lights are skipped, and if no unlocked light is selected you get a warning and nothing changes. Shift-click doesn't change the default for new lights or your active tool, and one Ctrl+Z undoes the whole restyle.
 
 A row per preset would crowd a toolbar column that already holds the core lighting tools, so they sit behind three group buttons — **Flame**, **Atmosphere**, and **Magic**. Click a group to drill in to its presets; the back arrow at the top collapses it again. A closed group carries the pip when your active preset is one of its members, so you can always see where you are without opening anything.
 
@@ -51,7 +53,7 @@ If you only use a few presets, open **Configure Settings → Light Presets → C
 - Clicking a preset stores its data in Foundry's core light palette setting (`core.ambientLightPalette`), the V14 mechanism that supplies defaults for newly drawn lights. This is the same pattern core uses for its wall type presets.
 - The dim radius always comes from your drag. Core hardcodes bright = ½ × dim during the drag; this module wraps `LightingLayer#_updateDragPreview` so each preset's bright ratio (0, 0.25, or 0.5) applies live in the preview and in the created light. If your palette no longer matches any preset, core behavior is untouched.
 - Presets fully specify their light config, so switching presets never inherits leftover values from a previous one.
-- A light placed with a preset records it in `flags["light-presets"].preset`, using the preset's key from the `PRESETS` table (`presetTorch`, `presetFog`, …). Macros and tools like Mass Edit can select by it. The keys are stable across releases; a light changed from its preset before it's placed isn't tagged, and the flag isn't updated if you edit the light afterwards.
+- A light placed with a preset, or restyled with a Shift-click, records it in `flags["light-presets"].preset`, using the preset's key from the `PRESETS` table (`presetTorch`, `presetFog`, …). Macros and tools like Mass Edit can select by it. The keys are stable across releases; a light changed from its preset before it's placed isn't tagged, and the flag isn't updated if you edit the light in its config sheet afterwards.
 - Opening or closing a group rebuilds only the lighting control's own tools and re-renders the toolbar; the other scene controls are never re-prepared. Group buttons resolve their `createData` on read, so core's own pip logic keeps working even when you change the palette from the light config sheet rather than from a preset button.
 
 ## Customizing

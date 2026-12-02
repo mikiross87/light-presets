@@ -132,7 +132,7 @@
       "RadiusDimOnly": "dim only — no bright core; your drag sets the dim radius",
       "RadiusHalf": "set by your drag distance; bright is half the dim radius",
       "RadiusPercent": "set by your drag distance; bright is {percent}% of the dim radius",
-      "PresetHint": "Click to make this the default for new lights, then drag on the canvas to place one.",
+      "PresetHint": "Click to make this the default for new lights, then drag on the canvas to place one. Shift-click to restyle the selected lights.",
       "GroupPresets": "Presets",
       "GroupHint": "Click to open this group. The pip marks the group holding your active preset."
     }
