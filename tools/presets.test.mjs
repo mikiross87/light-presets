@@ -259,21 +259,21 @@ test("the presets added for #71 exist with their animations", async () => {
   }
   assert.equal(presets.find(p => p.name === "presetVoid").createData.config.negative, true);
 
-  // Bright radius at dim 40 through the drag-preview wrap; undefined means the wrap left it to core (ratio 1/2).
+  // Bright radius at dim 40 through the drag-preview wrap. Ratio 1/2 is left to core: no updateSource call at all.
   const Palette = foundry.applications.sheets.palette.AmbientLightPalette;
-  const ratios = { presetLighthouse: undefined, presetSwampGas: 0, presetAntimagic: 0, presetAura: 10, presetHex: 10 };
+  const ratios = { presetLighthouse: null, presetSwampGas: 0, presetAntimagic: 0, presetAura: 10, presetHex: 10 };
   try {
     for ( const [name, expectedBright] of Object.entries(ratios) ) {
       const { createData } = presets.find(p => p.name === name);
       Palette.isActivePreset = data => data === createData;
-      let bright;
+      const brights = [];
       const preview = {
-        document: { config: { dim: 40 }, updateSource: ({ config }) => bright = config.bright },
+        document: { config: { dim: 40 }, updateSource: ({ config }) => brights.push(config.bright) },
         renderFlags: { set() {} },
         initializeLightSource() {}
       };
       foundry.canvas.layers.LightingLayer.prototype._updateDragPreview({ interactionData: { preview } });
-      assert.equal(bright, expectedBright, name);
+      assert.deepEqual(brights, expectedBright === null ? [] : [expectedBright], name);
     }
   } finally {
     Palette.isActivePreset = () => false;
