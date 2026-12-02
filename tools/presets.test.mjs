@@ -57,9 +57,15 @@ function i18nStub() {
 // Shared across calls: main.js is imported once per process, so its Hooks.on registrations
 // land here on the first call only.
 const hooks = {};
+// Options of every ui.controls.activate call, and the toolbar of the last load, whose open
+// group (module state in main.js) clickPreset may leave behind.
+const activations = [];
+let lastLighting;
 
 /** Load scripts/main.js against minimal Foundry stubs and return every preset tool, group by group. */
 async function loadPresetTools() {
+  // Close a group a previous test left open (module state), while its stubs are still in place.
+  lastLighting?.tools.lightPresetBack?.onChange();
   globalThis.Hooks = { on: (name, fn) => hooks[name] = fn, once: (name, fn) => hooks[name] = fn };
   globalThis.foundry = {
     utils: {
@@ -70,7 +76,7 @@ async function loadPresetTools() {
     canvas: { layers: { LightingLayer: class { _updateDragPreview() {} } } },
     applications: {
       api: { ApplicationV2: class {} },
-      sheets: { palette: { AmbientLightPalette: { isActivePreset: () => false } } }
+      sheets: { palette: { AmbientLightPalette: { SETTING_KEY: "ambientLightPalette", isActivePreset: () => false } } }
     }
   };
   const labelled = keys => Object.fromEntries(keys.map(key => [key, { label: key }]));
@@ -94,15 +100,25 @@ async function loadPresetTools() {
       get: (namespace, key) => values.has(key) ? values.get(key) : registered[key].default,
       set: async (namespace, key, value) => {
         values.set(key, value);
-        registered[key].onChange?.(value);
+        registered[key]?.onChange?.(value);
         return value;
       }
     }
   };
   const lighting = { tools: {} };
-  globalThis.ui = { controls: { controls: { lighting }, render() {} } };
+  globalThis.ui = {
+    controls: {
+      controls: { lighting },
+      // Read at call time: toolbarText() swaps in a fresh lighting object.
+      get tools() { return this.controls.lighting.tools; },
+      activate: options => activations.push(options),
+      render() {}
+    }
+  };
+  globalThis.game.activeTool = "select";
   await import("../scripts/main.js");
 
+  lastLighting = lighting;
   hooks.init();
   hooks.getSceneControlButtons({ lighting });
   const groups = Object.values(lighting.tools);
@@ -115,6 +131,18 @@ async function loadPresetTools() {
   // the next call should start from the top level as a fresh toolbar does.
   lighting.tools.lightPresetBack.onChange();
   return { presets, hooks, lighting, menus };
+}
+
+/** Click a preset's button as core does: open its group if needed, then fire the tool's onChange. */
+async function clickPreset(lighting, name, { shiftKey = false } = {}) {
+  if ( !lighting.tools[name] ) {
+    for ( const group of Object.values(lighting.tools) ) {
+      group.onChange();
+      if ( lighting.tools[name] ) break;
+    }
+  }
+  const target = { closest: () => ({ dataset: { tool: name } }) };
+  return await lighting.tools[name].onChange({ shiftKey, target }, true);
 }
 
 test("every preset's animation is one V14 defines for its kind of source", async () => {
@@ -332,4 +360,19 @@ test("the Configure Presets dialog escapes translated names", async () => {
   assert.ok(html.includes("Torch &lt;b&gt;"), "preset name is escaped");
   assert.ok(html.includes("Flame &amp; Co"), "group name is escaped");
   assert.ok(!html.includes("<b>"));
+});
+
+test("a preset click on the Select tool switches to the Light tool", async () => {
+  const { lighting } = await loadPresetTools();
+  activations.length = 0; game.activeTool = "select";
+  await clickPreset(lighting, "presetTorch");
+  assert.deepEqual(activations, [{ tool: "light" }]);
+  assert.deepEqual(game.settings.get("core", "ambientLightPalette"), lighting.tools.presetTorch.createData);
+});
+
+test("a preset click on the Light tool leaves the tool alone", async () => {
+  const { lighting } = await loadPresetTools();
+  activations.length = 0; game.activeTool = "light";
+  await clickPreset(lighting, "presetTorch");
+  assert.deepEqual(activations, []);
 });

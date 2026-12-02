@@ -283,7 +283,10 @@ const PRESETS = {
   }
 };
 
-/** Mirror of core WallPalette.onClickPreset, targeting the ambient light palette. */
+/**
+ * Mirror of core WallPalette.onClickPreset, targeting the ambient light palette, plus a
+ * switch to the Light tool: the lighting toolbar opens on Select, where a drag draws nothing (#74).
+ */
 function onClickPreset(event) {
   const { tool } = event.target.closest("[data-tool]")?.dataset ?? {};
   if ( !tool ) return;
@@ -292,6 +295,7 @@ function onClickPreset(event) {
   game.settings.set("core", Palette.SETTING_KEY, preset);
   ui.controls.render({ parts: ["tools"] });
   ui.placeablesPalette?.render({ preset, preservePlacement: true });
+  if ( game.activeTool === "select" ) ui.controls.activate({ tool: "light" });
 }
 
 /** Describe how the bright core relates to the dragged dim radius. */
