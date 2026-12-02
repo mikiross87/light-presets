@@ -12,11 +12,11 @@ const LIGHT_ANIMATIONS = [
 ];
 const DARKNESS_ANIMATIONS = ["magicalGloom", "roiling", "hole", "denseSmoke"];
 
-function mergeObject(base, overrides) {
-  const out = structuredClone(base);
+function mergeObject(base, overrides, { inplace = true } = {}) {
+  const out = inplace ? base : structuredClone(base);
   for ( const [key, value] of Object.entries(overrides) ) {
     const isObject = value && (typeof value === "object") && !Array.isArray(value);
-    out[key] = isObject && out[key] && (typeof out[key] === "object") ? mergeObject(out[key], value) : value;
+    out[key] = isObject && out[key] && (typeof out[key] === "object") ? mergeObject(out[key], value, { inplace }) : value;
   }
   return out;
 }
@@ -395,6 +395,8 @@ const light = (id, dim, { locked = false } = {}) => ({ document: { id, locked, c
 test("Shift-click restyles every selected unlocked light in one update", async () => {
   const { lighting } = await loadPresetTools();
   canvas.lighting.controlled = [light("a", 20), light("b", 0), light("c", 40, { locked: true })];
+  lighting.tools.lightPresetGroup_flame.onChange();
+  const createDataBefore = structuredClone(lighting.tools.presetChimney.createData);
   await clickPreset(lighting, "presetChimney", { shiftKey: true });
   assert.equal(sceneUpdates.length, 1);
   const { type, updates } = sceneUpdates[0];
@@ -404,6 +406,8 @@ test("Shift-click restyles every selected unlocked light in one update", async (
   assert.equal(updates[0].config.bright, 5);    // Chimney ratio 0.25
   assert.equal(updates[0].config.angle, 180);
   assert.equal(updates[1].config.bright, 0);    // dim 0 -> bright 0
+  assert.deepEqual(updates[0].config, { ...createDataBefore.config, dim: 20, bright: 5 });
+  assert.deepEqual(lighting.tools.presetChimney.createData, createDataBefore);   // the preset is never mutated
   assert.deepEqual(updates[0].flags, { "light-presets": { preset: "presetChimney" } });
   for ( const u of updates ) assert.deepEqual(Object.keys(u).sort(), ["_id", "config", "flags"]);
   assert.deepEqual(warnings, []);
