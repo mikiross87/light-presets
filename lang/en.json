@@ -73,9 +73,17 @@
         "Name": "Underwater",
         "Description": "Sea-blue light in slow rings that ripple outward. Flooded rooms, sea caves, and sunken ruins."
       },
+      "presetSwampGas": {
+        "Name": "Swamp Gas",
+        "Description": "A sickly yellow-green haze drifting in patches, with no bright core. Bogs, fens, and rotting crypts."
+      },
       "presetLava": {
         "Name": "Lava Glow",
         "Description": "Deep red-orange glow with a slow, heavy flame roil. Lava pools, forge hearts, and embers."
+      },
+      "presetLighthouse": {
+        "Name": "Lighthouse",
+        "Description": "Warm white beams sweeping slowly around. Lighthouses, watchtowers, and signal fires."
       },
       "presetDivine": {
         "Name": "Divine Radiance",
@@ -93,6 +101,22 @@
         "Name": "Storm",
         "Description": "Blue-white veins of crackling energy. Charged crystals and lightning traps."
       },
+      "presetAlarmWard": {
+        "Name": "Alarm Ward",
+        "Description": "Red light flashing like a siren. Trapped doors, guarded vaults, and magical alarms."
+      },
+      "presetAura": {
+        "Name": "Aura",
+        "Description": "Soft golden light radiating outward in steady pulses. Blessings, protective auras, and holy presences."
+      },
+      "presetHex": {
+        "Name": "Hex",
+        "Description": "Sickly green waves rolling outward from the centre. Curses, witch-marks, and hexed ground."
+      },
+      "presetAntimagic": {
+        "Name": "Antimagic Field",
+        "Description": "A faint grey-blue grid with no bright core. Zones where magic is suppressed, and null-magic wards."
+      },
       "presetDarkness": {
         "Name": "Magical Darkness (darkness source)",
         "Description": "A darkness source, not a light: it carves an area of magical gloom out of existing illumination. Use for darkness spells and cursed zones."
@@ -100,6 +124,10 @@
       "presetSmoke": {
         "Name": "Smoke Cloud (darkness source)",
         "Description": "A darkness source: a grey haze of thick smoke that dims everything inside it. Smoke bombs, burning buildings, or a vent pouring out fumes."
+      },
+      "presetVoid": {
+        "Name": "Void",
+        "Description": "A darkness source: a hole of absolute dark that swallows existing light. Voids, black holes, and rifts into nothing."
       }
     },
     "Back": {

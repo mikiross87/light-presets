@@ -156,7 +156,7 @@ async function clickPreset(lighting, name, { shiftKey = false } = {}) {
 
 test("every preset's animation is one V14 defines for its kind of source", async () => {
   const { presets } = await loadPresetTools();
-  assert.equal(presets.length, 21);
+  assert.equal(presets.length, 28);
   for ( const { title, createData: { config } } of presets ) {
     const { type } = config.animation;
     if ( type === null ) continue;
@@ -246,9 +246,43 @@ test("the presets added for #51 exist with their animations", async () => {
   assert.equal(presets.find(p => p.name === "presetSmoke").createData.config.negative, true);
 });
 
-const FLAME = ["presetCandle", "presetTorch", "presetLantern", "presetBullseye", "presetCampfire", "presetChimney", "presetLava"];
-const ATMOSPHERE = ["presetMoonlight", "presetFog", "presetFey", "presetGhostly", "presetStarlight", "presetBioluminescence", "presetUnderwater"];
-const MAGIC = ["presetMagical", "presetDivine", "presetArcaneWard", "presetPortal", "presetStorm", "presetDarkness", "presetSmoke"];
+test("the presets added for #71 exist with their animations", async () => {
+  const { presets } = await loadPresetTools();
+  const expected = {
+    presetLighthouse: "revolving", presetSwampGas: "smokepatch", presetAlarmWard: "siren", presetAura: "emanation",
+    presetHex: "witchwave", presetAntimagic: "grid", presetVoid: "hole"
+  };
+  for ( const [name, type] of Object.entries(expected) ) {
+    const preset = presets.find(p => p.name === name);
+    assert.ok(preset, `${name} is missing`);
+    assert.equal(preset.createData.config.animation.type, type, name);
+  }
+  assert.equal(presets.find(p => p.name === "presetVoid").createData.config.negative, true);
+
+  // Bright radius at dim 40 through the drag-preview wrap; undefined means the wrap left it to core (ratio 1/2).
+  const Palette = foundry.applications.sheets.palette.AmbientLightPalette;
+  const ratios = { presetLighthouse: undefined, presetSwampGas: 0, presetAntimagic: 0, presetAura: 10, presetHex: 10 };
+  try {
+    for ( const [name, expectedBright] of Object.entries(ratios) ) {
+      const { createData } = presets.find(p => p.name === name);
+      Palette.isActivePreset = data => data === createData;
+      let bright;
+      const preview = {
+        document: { config: { dim: 40 }, updateSource: ({ config }) => bright = config.bright },
+        renderFlags: { set() {} },
+        initializeLightSource() {}
+      };
+      foundry.canvas.layers.LightingLayer.prototype._updateDragPreview({ interactionData: { preview } });
+      assert.equal(bright, expectedBright, name);
+    }
+  } finally {
+    Palette.isActivePreset = () => false;
+  }
+});
+
+const FLAME = ["presetCandle", "presetTorch", "presetLantern", "presetBullseye", "presetCampfire", "presetChimney", "presetLava", "presetLighthouse"];
+const ATMOSPHERE = ["presetMoonlight", "presetFog", "presetFey", "presetGhostly", "presetStarlight", "presetBioluminescence", "presetUnderwater", "presetSwampGas"];
+const MAGIC = ["presetMagical", "presetDivine", "presetArcaneWard", "presetPortal", "presetStorm", "presetAlarmWard", "presetAura", "presetHex", "presetAntimagic", "presetDarkness", "presetSmoke", "presetVoid"];
 
 /** Load the module, then hide presets the way the Configure Presets dialog does. */
 async function withHidden(hidden) {
