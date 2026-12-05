@@ -1493,3 +1493,40 @@ test("custom window: a custom group's legend holds only its icon and name, its b
   // The group's row comes before the first preset row.
   assert.ok(afterLegend.indexOf("deleteGroup") < afterLegend.indexOf("editPreset"));
 });
+
+test("custom pack: an id already used by the world's other list is skipped, not lost on reload", async () => {
+  const { mergePack, loadCustomData } = await customTools();
+  // A preset reusing a world group's id, and a group reusing a world preset's id.
+  const world = { groups: [PACK_GROUP], presets: [storedPreset({ id: "custom-AAAAAAAAAAAAAAAA", group: "flame" })] };
+  const result = mergePack(world, packText({
+    groups: [{ id: "custom-AAAAAAAAAAAAAAAA", name: "Clash", icon: "fa-solid fa-rocket" }],
+    presets: [storedPreset({ id: CUSTOM_GROUP, group: "flame", name: "Clash too" })]
+  }), stubSchema);
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.summary, { addedPresets: 0, addedGroups: 0, updated: 0, skipped: 2 });
+  assert.deepEqual(result.skipped.map(s => s.errors), [["duplicate id"], ["duplicate id"]]);
+  // Whatever was written survives a reload intact.
+  const reloaded = loadCustomData(result.data, stubSchema);
+  assert.deepEqual(reloaded.skipped, []);
+  assert.equal(reloaded.groups.length + reloaded.presets.length, 2);
+});
+
+test("custom window: deleting a hidden preset also unhides its id, so a re-import shows it", async () => {
+  const { menus } = await withCustom({ groups: [], presets: [customPreset(), neon({ group: "flame" })] });
+  await game.settings.set("light-presets", "hiddenPresets", ["presetTorch", BRAZIER_ID]);
+  dialogAnswers.push(true);
+  await runAction(menus, "deletePreset", BRAZIER_ID);
+  assert.deepEqual(game.settings.get("light-presets", "hiddenPresets"), ["presetTorch"]);
+});
+
+test("custom window: an open Configure Presets window re-renders when custom presets change", async () => {
+  await loadPresetTools();
+  let renders = 0;
+  foundry.applications.instances.set("light-presets-visibility", { render: () => renders++ });
+  try {
+    await game.settings.set("light-presets", "customPresets", { groups: [SCIFI], presets: [] });
+  } finally {
+    foundry.applications.instances.delete("light-presets-visibility");
+  }
+  assert.equal(renders, 1);
+});
