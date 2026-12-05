@@ -162,7 +162,8 @@
       "RadiusPercent": "set by your drag distance; bright is {percent}% of the dim radius",
       "PresetHint": "Click to make this the default for new lights, then drag on the canvas to place one. Shift-click to restyle the selected lights.",
       "GroupPresets": "Presets",
-      "GroupHint": "Click to open this group. The pip marks the group holding your active preset."
+      "GroupHint": "Click to open this group. The pip marks the group holding your active preset.",
+      "CustomPreset": "Custom preset"
     }
   }
 }

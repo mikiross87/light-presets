@@ -77,6 +77,8 @@ async function loadPresetTools() {
       escapeHTML: value => String(value).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#x27;" })[c])
     },
     canvas: { layers: { LightingLayer: class { _updateDragPreview() {} } } },
+    // Core's LightData, which accepts anything here: these tests cover the module's own checks.
+    data: { LightData: class { constructor() {} } },
     applications: {
       api: { ApplicationV2: class {} },
       sheets: { palette: { AmbientLightPalette: { SETTING_KEY: "ambientLightPalette", isActivePreset: () => false } } }
@@ -129,6 +131,8 @@ async function loadPresetTools() {
 
   lastLighting = lighting;
   hooks.init();
+  // Optional while the setup hook did not exist yet; it also drops a previous test's custom presets.
+  hooks.setup?.();
   hooks.getSceneControlButtons({ lighting });
   const groups = Object.values(lighting.tools);
   const presets = [];
@@ -188,8 +192,8 @@ test("every placed light matching a preset records it in its flags", async () =>
 });
 
 /** Title and toolclip of every tool the module builds, top level first, then each group opened. */
-async function toolbarText() {
-  const { hooks } = await loadPresetTools();
+async function toolbarText(custom) {
+  const { hooks } = custom ? await withCustom(custom) : await loadPresetTools();
   const lighting = { tools: {} };
   globalThis.ui.controls.controls.lighting = lighting;
   hooks.getSceneControlButtons({ lighting });
@@ -210,7 +214,8 @@ test("toolbar text matches the English snapshot", async () => {
 
 test("every module string comes from lang/en.json, and every entry there is used", async () => {
   requestedKeys.clear();
-  await toolbarText();
+  // One custom preset, so its "Custom preset" toolclip line is requested too.
+  await toolbarText({ groups: [], presets: [customPreset()] });
   // The warning is only requested when a Shift-click finds nothing to restyle.
   const { lighting } = await loadPresetTools();
   await clickPreset(lighting, "presetTorch", { shiftKey: true });
@@ -606,4 +611,215 @@ test("custom data: duplicate ids keep the first entry", async () => {
 test("custom data: the setting is registered with an empty default", async () => {
   await loadPresetTools();
   assert.deepEqual(game.settings.get("light-presets", "customPresets"), { groups: [], presets: [] });
+});
+
+/** Load the module, then store custom data the way the Custom Presets window does, and start up as Foundry does. */
+async function withCustom(data) {
+  const env = await loadPresetTools();
+  await game.settings.set("light-presets", "customPresets", data);
+  env.hooks.setup();
+  env.hooks.getSceneControlButtons({ lighting: env.lighting });
+  return env;
+}
+
+const SCIFI = { id: CUSTOM_GROUP, name: "Sci-fi", icon: "fa-solid fa-rocket" };
+const BRAZIER_ID = "custom-Br4zierBr4zier00";
+const customPreset = (overrides = {}) => ({
+  id: BRAZIER_ID, name: "Brazier", description: "", icon: "fa-solid fa-fire-burner", group: "flame",
+  brightRatio: 0.25, config: { color: "#ff8800", animation: { type: "torch", speed: 3, intensity: 3 } }, ...overrides
+});
+const neon = (overrides = {}) => presetEntry({
+  group: CUSTOM_GROUP, description: "Buzzing pink tube light.", icon: "fa-solid fa-sign-hanging",
+  config: { color: "#ff3fa4", alpha: 0.5, animation: { type: "pulse", speed: 6, intensity: 3 } }, ...overrides
+});
+const SCIFI_TOOL = `lightPresetGroup_${CUSTOM_GROUP}`;
+const EN = flatten(JSON.parse(readFileSync(EN_PATH, "utf8")));
+
+test("custom toolbar: with no custom data the toolbar matches the English snapshot", async () => {
+  const expected = JSON.parse(readFileSync(new URL("./toolbar-en.snapshot.json", import.meta.url), "utf8"));
+  assert.deepEqual(await toolbarText({ groups: [], presets: [] }), expected);
+});
+
+test("custom toolbar: a custom group follows the built-ins and opens to its presets", async () => {
+  const { lighting } = await withCustom({ groups: [SCIFI], presets: [neon()] });
+  assert.deepEqual(Object.keys(lighting.tools),
+    ["lightPresetGroup_flame", "lightPresetGroup_atmosphere", "lightPresetGroup_magic", SCIFI_TOOL]);
+  const group = lighting.tools[SCIFI_TOOL];
+  assert.equal(group.icon, "fa-solid fa-rocket");
+  assert.equal(group.title, "Light Presets: Sci-fi");
+  assert.deepEqual(group.toolclip.items.map(i => i.paragraph ?? i.content), ["Neon Sign", EN["LIGHTPRESETS.Toolclip.GroupHint"]]);
+  group.onChange();
+  assert.deepEqual(Object.keys(lighting.tools), ["lightPresetBack", CUSTOM_ID]);
+  assert.equal(lighting.tools[CUSTOM_ID].icon, "fa-solid fa-sign-hanging");
+  assert.ok(lighting.tools.lightPresetBack.toolclip.items[0].paragraph.includes("Sci-fi"));
+  lighting.tools.lightPresetBack.onChange();
+});
+
+test("custom toolbar: a custom preset in a built-in group comes last, with its own toolclip", async () => {
+  const { lighting } = await withCustom({ groups: [], presets: [customPreset({ description: "An iron fire basket." })] });
+  assert.ok(lighting.tools.lightPresetGroup_flame.toolclip.items[1].content.endsWith("Brazier"));
+  lighting.tools.lightPresetGroup_flame.onChange();
+  assert.deepEqual(Object.keys(lighting.tools), ["lightPresetBack", ...FLAME, BRAZIER_ID]);
+  const tool = lighting.tools[BRAZIER_ID];
+  assert.equal(tool.title, "Preset: Brazier");
+  assert.equal(tool.toolclip.heading, "Preset: Brazier");
+  const { items } = tool.toolclip;
+  assert.deepEqual(items[0], { paragraph: "An iron fire basket." });
+  assert.deepEqual(items[1], { heading: "Color", content: "#ff8800" });
+  assert.deepEqual(items.slice(-3), [
+    { heading: "Dim/bright radius", content: EN["LIGHTPRESETS.Toolclip.RadiusPercent"].replace("{percent}", "25") },
+    { paragraph: "Custom preset" },
+    { paragraph: EN["LIGHTPRESETS.Toolclip.PresetHint"] }
+  ]);
+  lighting.tools.lightPresetBack.onChange();
+});
+
+test("custom toolbar: an empty description adds no empty paragraph", async () => {
+  const { lighting } = await withCustom({ groups: [], presets: [customPreset()] });
+  lighting.tools.lightPresetGroup_flame.onChange();
+  const { items } = lighting.tools[BRAZIER_ID].toolclip;
+  assert.ok(!items.some(i => i.paragraph === ""));
+  assert.deepEqual(items[0], { heading: "Color", content: "#ff8800" });
+  lighting.tools.lightPresetBack.onChange();
+});
+
+test("custom toolbar: GM text in toolclips is escaped, since core renders them as HTML", async () => {
+  const { lighting } = await withCustom({
+    groups: [{ ...SCIFI, name: "Sci & fi" }],
+    presets: [neon({ name: "Neon <b>", description: "Buzz <i>loud</i>" })]
+  });
+  const group = lighting.tools[SCIFI_TOOL];
+  assert.equal(group.title, "Light Presets: Sci & fi");
+  assert.equal(group.toolclip.items[0].content, "Neon &lt;b&gt;");
+  group.onChange();
+  const tool = lighting.tools[CUSTOM_ID];
+  assert.equal(tool.title, "Preset: Neon <b>");
+  assert.equal(tool.toolclip.items[0].paragraph, "Buzz &lt;i&gt;loud&lt;/i&gt;");
+  assert.ok(lighting.tools.lightPresetBack.toolclip.items[0].paragraph.includes("Sci &amp; fi"));
+  lighting.tools.lightPresetBack.onChange();
+});
+
+test("custom toolbar: a light matching a custom preset is tagged with its id, built-ins win ties", async () => {
+  const { presets, hooks } = await loadPresetTools();
+  const torch = presets.find(p => p.name === "presetTorch");
+  // Same light settings as Torch: the built-in is registered first, so it keeps the tag.
+  const torchCopy = customPreset({ id: "custom-T0rchT0rchT0rch0", config: structuredClone(torch.createData.config) });
+  const { lighting } = await withCustom({ groups: [], presets: [customPreset({ walls: false, vision: true }), torchCopy] });
+  lighting.tools.lightPresetGroup_flame.onChange();
+  const { createData } = lighting.tools[BRAZIER_ID];
+  assert.deepEqual(Object.keys(createData), ["walls", "vision", "hidden", "config"]);
+  assert.deepEqual([createData.walls, createData.vision, createData.hidden], [false, true, false]);
+  assert.equal(createData.config.attenuation, 0.5);    // lightConfig() defaults fill the stored config
+  const createLight = source => {
+    const updates = [];
+    hooks.preCreateAmbientLight({ _source: source, updateSource: u => updates.push(u) });
+    return updates;
+  };
+  assert.deepEqual(createLight({ ...structuredClone(createData), x: 5 }), [{ "flags.light-presets.preset": BRAZIER_ID }]);
+  assert.deepEqual(createLight(structuredClone(lighting.tools["custom-T0rchT0rchT0rch0"].createData)),
+    [{ "flags.light-presets.preset": "presetTorch" }]);
+  lighting.tools.lightPresetBack.onChange();
+});
+
+test("custom toolbar: Shift-click and the drag preview use a custom preset's ratio", async () => {
+  const { lighting } = await withCustom({ groups: [], presets: [customPreset()] });
+  canvas.lighting.controlled = [light("a", 40)];
+  await clickPreset(lighting, BRAZIER_ID, { shiftKey: true });
+  const [update] = sceneUpdates[0].updates;
+  assert.deepEqual([update.config.dim, update.config.bright, update.config.color], [40, 10, "#ff8800"]);
+  assert.deepEqual(update.flags, { "light-presets": { preset: BRAZIER_ID } });
+
+  const { createData } = lighting.tools[BRAZIER_ID];
+  const Palette = foundry.applications.sheets.palette.AmbientLightPalette;
+  Palette.isActivePreset = data => data === createData;
+  try {
+    let bright;
+    const preview = {
+      document: { config: { dim: 40 }, updateSource: ({ config }) => bright = config.bright },
+      renderFlags: { set() {} },
+      initializeLightSource() {}
+    };
+    foundry.canvas.layers.LightingLayer.prototype._updateDragPreview({ interactionData: { preview } });
+    assert.equal(bright, 10);
+  } finally {
+    Palette.isActivePreset = () => false;
+  }
+});
+
+test("custom toolbar: a hidden custom preset loses its button, and so does a group left empty", async () => {
+  const { lighting } = await withCustom({ groups: [SCIFI], presets: [neon(), customPreset()] });
+  await game.settings.set("light-presets", "hiddenPresets", [CUSTOM_ID, BRAZIER_ID]);
+  assert.ok(!(SCIFI_TOOL in lighting.tools));
+  lighting.tools.lightPresetGroup_flame.onChange();
+  assert.deepEqual(Object.keys(lighting.tools), ["lightPresetBack", ...FLAME]);
+  lighting.tools.lightPresetBack.onChange();
+});
+
+test("custom toolbar: changing the setting rebuilds the toolbar", async () => {
+  const { lighting } = await loadPresetTools();
+  await game.settings.set("light-presets", "customPresets", { groups: [SCIFI], presets: [neon()] });
+  assert.ok(SCIFI_TOOL in lighting.tools);
+});
+
+test("custom toolbar: an open custom group that disappears collapses to the group buttons", async () => {
+  const { lighting } = await withCustom({ groups: [SCIFI], presets: [neon()] });
+  lighting.tools[SCIFI_TOOL].onChange();
+  await game.settings.set("light-presets", "customPresets", { groups: [], presets: [] });
+  assert.deepEqual(Object.keys(lighting.tools),
+    ["lightPresetGroup_flame", "lightPresetGroup_atmosphere", "lightPresetGroup_magic"]);
+});
+
+test("custom toolbar: a removed custom preset loses its button in an open group", async () => {
+  const { lighting } = await withCustom({ groups: [], presets: [customPreset()] });
+  lighting.tools.lightPresetGroup_flame.onChange();
+  await game.settings.set("light-presets", "customPresets", { groups: [], presets: [] });
+  assert.deepEqual(Object.keys(lighting.tools), ["lightPresetBack", ...FLAME]);
+  lighting.tools.lightPresetBack.onChange();
+});
+
+test("custom toolbar: a custom-data change before the toolbar exists does not throw", async () => {
+  await loadPresetTools();
+  const controls = globalThis.ui.controls;
+  globalThis.ui.controls = undefined;
+  try {
+    await game.settings.set("light-presets", "customPresets", { groups: [SCIFI], presets: [neon()] });
+  } finally {
+    globalThis.ui.controls = controls;
+  }
+});
+
+test("custom toolbar: a garbage setting is ignored and leaves the built-in toolbar", async () => {
+  const expected = JSON.parse(readFileSync(new URL("./toolbar-en.snapshot.json", import.meta.url), "utf8"));
+  const { lighting } = await withCustom("garbage");
+  const text = Object.values(lighting.tools).map(({ name, title, toolclip }) => ({ name, title, toolclip }));
+  assert.deepEqual(text, expected.top);
+});
+
+test("custom toolbar: invalid stored entries are skipped with a console warning", async () => {
+  const { warn } = console;
+  const logged = [];
+  console.warn = (...args) => logged.push(args);
+  try {
+    const bad = { id: "nope", name: "Bad" };
+    const { lighting } = await withCustom({ groups: [bad], presets: [] });
+    assert.ok(!Object.keys(lighting.tools).some(k => k.includes("nope")));
+    assert.ok(logged.some(([message, entry, errors]) =>
+      (message === "Light Presets | skipped custom entry") && (entry === bad) && errors.length));
+  } finally {
+    console.warn = warn;
+  }
+});
+
+test("custom toolbar: Configure Presets lists custom groups and presets with escaped names", async () => {
+  const { menus } = await withCustom({
+    groups: [{ ...SCIFI, name: "Sci & <fi>" }],
+    presets: [neon({ name: "Neon <b>" }), customPreset()]
+  });
+  const html = await new (menus.presetVisibility.type)()._renderHTML();
+  const names = [...html.matchAll(/name="([^"]+)"/g)].map(m => m[1]);
+  assert.deepEqual(names, [...FLAME, BRAZIER_ID, ...ATMOSPHERE, ...MAGIC, CUSTOM_ID]);
+  assert.ok(html.includes(`data-group="${CUSTOM_GROUP}"`));
+  assert.ok(html.includes("Sci &amp; &lt;fi&gt;"));
+  assert.ok(html.includes("Neon &lt;b&gt;"));
+  assert.ok(!html.includes("<b>") && !html.includes("<fi>"));
 });

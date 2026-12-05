@@ -429,10 +429,17 @@ function describeConfig(config, brightRatio) {
  * Populated at init from PRESETS, and holds every preset regardless of which
  * group is open: the drag-preview patch has to find the active preset's bright
  * ratio even when that preset's group is collapsed and it has no button.
+ * Custom presets from the customPresets setting follow the built-ins (registerCustom), so a
+ * custom preset whose createData equals a built-in's never takes the built-in's tag. Their
+ * `label` and `description` are the GM's own text; built-ins resolve theirs from i18n.
  * @type {Map<string, {name: string, icon: string, group: string, config: object,
- *                     createData: object, brightRatio: number}>}
+ *                     createData: object, brightRatio: number, custom: boolean,
+ *                     label?: string, description?: string}>}
  */
 const REGISTERED = new Map();
+
+/** The valid custom groups from the customPresets setting, in setting order. */
+let customGroups = [];
 
 /** The group currently drilled into, or null when the group buttons are shown. */
 let openGroup = null;
@@ -462,14 +469,35 @@ function groupMembers(group) {
   return groupPresets(group).filter(p => !hidden.has(p.name));
 }
 
-/** The groups with at least one visible preset, in toolbar order. */
-function visibleGroups() {
-  return Object.keys(GROUPS).filter(key => groupMembers(key).length);
+/**
+ * Every group in toolbar order: the built-ins, then the custom groups in setting order.
+ * @returns {{key: string, icon: string, label: string, description: string, custom: boolean}[]}
+ */
+function allGroups() {
+  return [
+    ...Object.entries(GROUPS).map(([key, { icon }]) => ({
+      key, icon, label: t(`Group.${key}.Name`), description: t(`Group.${key}.Description`), custom: false
+    })),
+    ...customGroups.map(({ id, name, icon }) => ({ key: id, icon, label: name, description: "", custom: true }))
+  ];
 }
 
-/** A preset's localized display name. */
+/** The groups with at least one visible preset, in toolbar order. */
+function visibleGroups() {
+  return allGroups().filter(group => groupMembers(group.key).length);
+}
+
+/** A preset's display name: the GM's own for a custom preset, else localized. */
 function presetLabel(preset) {
-  return t(`Preset.${preset.name}.Name`);
+  return preset.custom ? preset.label : t(`Preset.${preset.name}.Name`);
+}
+
+/**
+ * Core renders toolclip paragraphs and content as HTML. Built-in text comes from the
+ * translation files and goes in as it is; the GM's own text is escaped.
+ */
+function toolclipText(text, custom) {
+  return custom ? foundry.utils.escapeHTML(text) : text;
 }
 
 /** The bright ratio of the currently active preset, or null if the palette doesn't match any preset. */
@@ -494,7 +522,13 @@ function presetTool(preset, order) {
     onChange: onClickPreset,
     toolclip: {
       heading: title,
-      items: [
+      items: preset.custom ? [
+        // A custom preset may sit in a built-in group, so its last spec line says it is custom.
+        ...(preset.description ? [{ paragraph: toolclipText(preset.description, true) }] : []),
+        ...describeConfig(preset.config, preset.brightRatio),
+        { paragraph: t("Toolclip.CustomPreset") },
+        { paragraph: t("Toolclip.PresetHint") }
+      ] : [
         { paragraph: t(`Preset.${preset.name}.Description`) },
         ...describeConfig(preset.config, preset.brightRatio),
         { paragraph: t("Toolclip.PresetHint") }
@@ -504,9 +538,8 @@ function presetTool(preset, order) {
 }
 
 /** A toolbar entry that drills in to one group's presets. */
-function groupTool(key, order) {
-  const { icon } = GROUPS[key];
-  const title = t("GroupTitle", { name: t(`Group.${key}.Name`) });
+function groupTool({ key, icon, label, description, custom }, order) {
+  const title = t("GroupTitle", { name: label });
   const members = groupMembers(key);
   return {
     name: `${GROUP_TOOL_PREFIX}${key}`,
@@ -528,8 +561,9 @@ function groupTool(key, order) {
     toolclip: {
       heading: title,
       items: [
-        { paragraph: t(`Group.${key}.Description`) },
-        { heading: t("Toolclip.GroupPresets"), content: game.i18n.getListFormatter({ type: "unit" }).format(members.map(presetLabel)) },
+        ...(description ? [{ paragraph: toolclipText(description, custom) }] : []),
+        { heading: t("Toolclip.GroupPresets"), content: game.i18n.getListFormatter({ type: "unit" }).format(
+          members.map(p => toolclipText(presetLabel(p), p.custom))) },
         { paragraph: t("Toolclip.GroupHint") }
       ]
     }
@@ -549,7 +583,7 @@ function backTool(order) {
       heading: t("Back.Title"),
       items: [{ paragraph: t("Back.Hint", {
         groups: game.i18n.getListFormatter().format(
-          visibleGroups().map(key => t(`Group.${key}.Name`)))
+          visibleGroups().map(g => toolclipText(g.label, g.custom)))
       }) }]
     }
   };
@@ -563,7 +597,8 @@ function backTool(order) {
  */
 function buildPresetTools(lighting) {
   for ( const name of Object.keys(lighting.tools) ) {
-    if ( REGISTERED.has(name) || name.startsWith(GROUP_TOOL_PREFIX) || (name === BACK_TOOL) ) {
+    // A custom preset removed from REGISTERED since the last build is still ours to strip.
+    if ( REGISTERED.has(name) || CUSTOM_ID_PATTERN.test(name) || name.startsWith(GROUP_TOOL_PREFIX) || (name === BACK_TOOL) ) {
       delete lighting.tools[name];
     }
   }
@@ -572,13 +607,13 @@ function buildPresetTools(lighting) {
   const groups = visibleGroups();
   // A lone group needs no drill-in: its presets go straight into the column.
   if ( groups.length === 1 ) {
-    for ( const preset of groupMembers(groups[0]) ) add(presetTool(preset, order += 0.05));
+    for ( const preset of groupMembers(groups[0].key) ) add(presetTool(preset, order += 0.05));
   }
   else if ( openGroup ) {
     add(backTool(order += 0.05));
     for ( const preset of groupMembers(openGroup) ) add(presetTool(preset, order += 0.05));
   }
-  else for ( const key of groups ) add(groupTool(key, order += 0.05));
+  else for ( const group of groups ) add(groupTool(group, order += 0.05));
 }
 
 /** Open a group, or collapse to the group buttons when passed null, and redraw the toolbar. */
@@ -615,9 +650,9 @@ class PresetVisibilityConfig extends foundry.applications.api.ApplicationV2 {
   /** @override */
   async _renderHTML() {
     const hidden = hiddenPresets();
-    // Names come from translation files, so escape them like core's templates would.
+    // Names come from translation files or the GM, so escape them like core's templates would.
     const { escapeHTML } = foundry.utils;
-    const fieldsets = Object.keys(GROUPS).map(key => {
+    const fieldsets = allGroups().map(({ key, label }) => {
       const presets = groupPresets(key);
       if ( !presets.length ) return "";
       const rows = presets.map(p => `
@@ -627,7 +662,7 @@ class PresetVisibilityConfig extends foundry.applications.api.ApplicationV2 {
         </label>`).join("");
       return `
         <fieldset data-group="${key}">
-          <legend><label class="checkbox"><input type="checkbox" data-group-toggle> ${escapeHTML(t(`Group.${key}.Name`))}</label></legend>
+          <legend><label class="checkbox"><input type="checkbox" data-group-toggle> ${escapeHTML(label)}</label></legend>
           ${rows}
         </fieldset>`;
     }).join("");
@@ -803,6 +838,30 @@ function loadCustomData(raw, checkSchema = coreSchemaCheck) {
 }
 
 /**
+ * Replace the custom entries in REGISTERED and customGroups with the valid ones from the
+ * customPresets setting. Invalid stored entries are reported and left in the setting.
+ */
+function registerCustom() {
+  for ( const [name, preset] of REGISTERED ) if ( preset.custom ) REGISTERED.delete(name);
+  const { groups, presets, skipped } = loadCustomData(game.settings.get(MODULE_ID, CUSTOM_SETTING));
+  for ( const { entry, errors } of skipped ) console.warn("Light Presets | skipped custom entry", entry, errors);
+  customGroups = groups;
+  for ( const { id, name, description, icon, group, brightRatio, walls, vision, config } of presets ) {
+    const fullConfig = lightConfig(config);
+    REGISTERED.set(id, {
+      name: id, icon, group,
+      config: fullConfig,
+      createData: { walls, vision, hidden: false, config: fullConfig },
+      brightRatio,
+      custom: true, label: name, description
+    });
+  }
+}
+
+/** Custom presets load once world settings are readable, after the built-ins registered at init. */
+Hooks.once("setup", registerCustom);
+
+/**
  * Resolve the preset table once, and patch the drag preview.
  *
  * Core hardcodes bright = 0.5 * dim when dragging out a new light
@@ -822,7 +881,11 @@ Hooks.once("init", () => {
     scope: "world",
     config: false,
     type: Object,
-    default: { groups: [], presets: [] }
+    default: { groups: [], presets: [] },
+    onChange: () => {
+      registerCustom();
+      onHiddenPresetsChange();
+    }
   });
   game.settings.registerMenu(MODULE_ID, "presetVisibility", {
     name: "LIGHTPRESETS.Visibility.Name",
@@ -841,7 +904,8 @@ Hooks.once("init", () => {
       name, icon, group,
       config: fullConfig,
       createData: { walls: true, vision: false, hidden: false, config: fullConfig },
-      brightRatio
+      brightRatio,
+      custom: false
     });
   }
 
