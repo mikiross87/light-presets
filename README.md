@@ -57,13 +57,13 @@ If you only use a few presets, open **Configure Settings → Light Presets → C
 
 ### Custom presets
 
-You can save your own lights as presets. Set up a light in the light palette (the window core opens for a light's default settings), then click **Save as Light Preset** in its header. This is GM only, and it is the only way to make a custom preset. Give it a name, a description and an icon, and pick where it goes: Flame, Atmosphere, Magic, or a custom group.
+You can save your own lights as presets. Set up a light in the light palette (the window core opens for a light's default settings), then open the ⋮ menu in its header and click **Save as Light Preset**. This is GM only, and it is the only way to author a custom preset (importing a pack brings in presets made elsewhere). Give it a name, a description and an icon, and pick where it goes: Flame, Atmosphere, Magic, or a custom group.
 
-The preset takes the light settings the palette shows, including "constrained by walls" and vision. If exactly one light is selected, it also takes that light's bright and dim ratio. Otherwise the bright radius is half of dim, as in core. Saving a copy of an existing preset is allowed, and you get a warning that both will show in the toolbar. Custom presets have the tooltip "Custom preset", and they work like the built-in ones: click to draw, Shift-click to restyle selected lights.
+The preset takes the light settings the palette shows, including "constrained by walls" and vision. If exactly one light is selected, it also takes that light's bright-to-dim ratio. Otherwise the bright radius is half of dim, as in core. Saving a copy of an existing preset is allowed, and you get a warning that both will show in the toolbar. Custom presets have the tooltip "Custom preset", and they work like the built-in ones: click to draw, Shift-click to restyle selected lights.
 
 To manage them, open **Configure Settings → Light Presets → Custom Presets**. The window lists your groups and presets:
 
-- **New Group** makes a group of your own, with a name, a description and an icon. It sits in the toolbar next to Flame, Atmosphere and Magic.
+- **New Group** makes a group of your own, with a name and an icon. It sits in the toolbar next to Flame, Atmosphere and Magic.
 - **Edit** changes a preset's name, description, icon, group and bright ratio. Tick the replace option to overwrite its light settings with the light palette's current ones. Edit also renames a group.
 - **Delete** removes a preset or group. A group that still has presets can't be deleted: move or delete them first. Lights you've already placed keep their look.
 
