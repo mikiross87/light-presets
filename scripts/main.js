@@ -1227,12 +1227,20 @@ class CustomPresetsConfig extends foundry.applications.api.ApplicationV2 {
             ${button("deletePreset", p.id, "fa-solid fa-trash", remove)}
           </div>
         </div>`).join("");
-      const groupButtons = custom ? `
-        ${button("editGroup", key, "fa-solid fa-pen-to-square", edit)}
-        ${button("deleteGroup", key, "fa-solid fa-trash", remove)}` : "";
+      // A custom group's buttons get their own row, laid out like a preset row so they line up:
+      // inside the <legend> they would stack under the name and push the border down.
+      const groupRow = custom ? `
+        <div class="form-group">
+          <label></label>
+          <div class="form-fields">
+            ${button("editGroup", key, "fa-solid fa-pen-to-square", edit)}
+            ${button("deleteGroup", key, "fa-solid fa-trash", remove)}
+          </div>
+        </div>` : "";
       return `
         <fieldset data-group="${key}">
-          <legend><i class="${safeIcon(icon, DEFAULT_GROUP_ICON)}" inert></i> ${escapeHTML(label)} ${groupButtons}</legend>
+          <legend><i class="${safeIcon(icon, DEFAULT_GROUP_ICON)}" inert></i> ${escapeHTML(label)}</legend>
+          ${groupRow}
           ${rows}
         </fieldset>`;
     }).join("");
