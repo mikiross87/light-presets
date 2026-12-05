@@ -1355,3 +1355,17 @@ test("custom window: Edit Preset offers Replace, which takes the light palette's
   [preset] = game.settings.get("light-presets", "customPresets").presets;
   assert.deepEqual([preset.walls, preset.vision, preset.config], [false, true, { color: "#00ff00" }], "unticked keeps what is stored");
 });
+
+test("custom window: a custom group's legend holds only its icon and name, its buttons sit on a row below", async () => {
+  // Buttons inside the <legend> stack under the name and push the fieldset border down.
+  const { menus } = await withCustom({ groups: [SCIFI], presets: [neon()] });
+  const html = await new (menus.customPresets.type)()._renderHTML();
+  const fieldset = html.match(new RegExp(`<fieldset data-group="${CUSTOM_GROUP}">([\\s\\S]*?)</fieldset>`))[1];
+  const legend = fieldset.match(/<legend>([\s\S]*?)<\/legend>/)[1];
+  assert.ok(!legend.includes("<button"), legend);
+  const afterLegend = fieldset.slice(fieldset.indexOf("</legend>"));
+  assert.ok(afterLegend.includes(`data-action="editGroup" data-id="${CUSTOM_GROUP}"`));
+  assert.ok(afterLegend.includes(`data-action="deleteGroup" data-id="${CUSTOM_GROUP}"`));
+  // The group's row comes before the first preset row.
+  assert.ok(afterLegend.indexOf("deleteGroup") < afterLegend.indexOf("editPreset"));
+});
