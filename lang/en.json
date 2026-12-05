@@ -177,6 +177,7 @@
       "Export": "Export",
       "Edit": "Edit",
       "Delete": "Delete",
+      "DuplicateWarning": "Saved, but this light is identical to {name}. Both now appear in the toolbar.",
       "DeleteTitle": "Delete {name}",
       "DeleteContent": "Delete {name}? This can't be undone. Lights already placed with it keep their look.",
       "Field": {

@@ -99,7 +99,11 @@ async function loadPresetTools() {
           confirm: async config => { dialogs.push(config); return dialogAnswers.shift() ?? null; }
         }
       },
-      sheets: { palette: { AmbientLightPalette: { SETTING_KEY: "ambientLightPalette", isActivePreset: () => false } } }
+      sheets: {
+        palette: {
+          AmbientLightPalette: class { static SETTING_KEY = "ambientLightPalette"; static isActivePreset() { return false; } }
+        }
+      }
     }
   };
   const labelled = keys => Object.fromEntries(keys.map(key => [key, { label: key }]));
@@ -120,7 +124,7 @@ async function loadPresetTools() {
         for ( const field of ["name", "label", "hint"] ) if ( data[field] ) game.i18n.localize(data[field]);
         menus[key] = data;
       },
-      get: (namespace, key) => values.has(key) ? values.get(key) : registered[key].default,
+      get: (namespace, key) => values.has(key) ? values.get(key) : registered[key]?.default,
       set: async (namespace, key, value) => {
         settingWrites.push(key);
         values.set(key, value);
@@ -141,6 +145,7 @@ async function loadPresetTools() {
   };
   globalThis.game.activeTool = "select";
   globalThis.game.world = { id: "test-world" };
+  globalThis.game.user = { isGM: true };
   activations.length = sceneUpdates.length = warnings.length = 0;
   dialogAnswers.length = dialogs.length = infos.length = errorsShown.length = savedFiles.length = 0;
   globalThis.canvas = {
@@ -979,6 +984,11 @@ async function driveCustomWindow() {
   await runAction(menus, "deleteGroup", CUSTOM_GROUP);
   dialogAnswers.push(true);
   await runAction(menus, "deletePreset", CUSTOM_ID);
+  // Save as Light Preset, once as a duplicate of Torch (the warning) and once cancelled.
+  const torch = empty.presets.find(p => p.name === "presetTorch").createData;
+  dialogAnswers.push(presetAnswer({ name: "Torch copy" }), null);
+  await clickSave(empty.hooks, torch);
+  await clickSave(empty.hooks, torch);
   // Every import outcome.
   for ( const text of ["{", packText({ format: "x" }), packText({ version: 2 }), packText()] ) await importPack({ text });
 }
@@ -1100,8 +1110,8 @@ test("custom window: Edit Preset changes the form fields and keeps the light set
   assert.deepEqual(preset, {
     ...stored, name: "Iron Brazier", description: "Hot.", icon: "fa-solid fa-fire-burner", group: CUSTOM_GROUP, brightRatio: 0.5
   });
-  // No capture in this task, so no Replace checkbox in the form.
-  assert.ok(!dialogs[0].content.includes('name="replace"'));
+  // The light palette's settings are always at hand, so the form offers Replace.
+  assert.ok(dialogs[0].content.includes('name="replace"'));
 });
 
 test("custom window: presetForm builds a stored preset from the capture, or keeps the stored config", async () => {
@@ -1206,4 +1216,116 @@ test("custom window: the bright ratio accepts any value from 0 to 1, such as an 
   const { presetForm } = await customTools();
   await presetForm({ preset: storedPreset({ brightRatio: 0.33 }) });
   assert.match(dialogs[0].content, /<input type="number" name="brightRatio" value="0.33" min="0" max="1" step="any" required>/);
+});
+
+/** Open a light palette showing `createData`, then click its Save as Light Preset control. */
+async function clickSave(hooks, createData, { app = true } = {}) {
+  const Palette = foundry.applications.sheets.palette.AmbientLightPalette;
+  const controls = [];
+  const palette = Object.assign(new Palette(), { createData });
+  hooks.getHeaderControlsAmbientLightPalette(palette, controls);
+  ui.placeablesPalette = app ? palette : null;
+  assert.equal(controls.length, 1);
+  game.i18n.localize(controls[0].label);
+  return await controls[0].onClick(new Event("click"));
+}
+
+test("custom save: the palette gets one GM-only Save as Light Preset control", async () => {
+  const { hooks } = await loadPresetTools();
+  const controls = [];
+  hooks.getHeaderControlsAmbientLightPalette({}, controls);
+  assert.equal(controls.length, 1);
+  const [control] = controls;
+  assert.equal(control.icon, "fa-solid fa-floppy-disk");
+  assert.equal(control.label, "LIGHTPRESETS.Custom.SaveAsPreset");
+  assert.equal(typeof control.action, "string");
+  assert.equal(typeof control.onClick, "function");
+  assert.equal(control.visible(), true);
+  game.user.isGM = false;
+  assert.equal(control.visible(), false);
+});
+
+test("custom save: capturePalette keeps walls, vision and config, and reads the bright ratio from dim and bright", async () => {
+  const { capturePalette } = await customTools();
+  const placement = { x: 1, y: 2, rotation: 3, elevation: 4, levels: ["a"], hidden: true };
+  const capture = capturePalette({ ...placement, walls: false, vision: true, config: { color: "#112233", dim: 40, bright: 10 } });
+  assert.deepEqual(capture, { walls: false, vision: true, config: { color: "#112233" }, brightRatio: 0.25 });
+  assert.equal(capturePalette({ config: { dim: 0 } }).brightRatio, 0.5);
+  assert.equal(capturePalette({ config: {} }).brightRatio, 0.5);
+  assert.equal(capturePalette({ config: { dim: 30, bright: 10 } }).brightRatio, 0.35, "rounded to 0.05");
+  assert.equal(capturePalette({ config: { dim: 10, bright: 30 } }).brightRatio, 1, "never above 1");
+  assert.deepEqual(Object.keys(capturePalette({ config: {} })).sort(), ["brightRatio", "config", "vision", "walls"]);
+  assert.deepEqual(capturePalette({ config: {} }), { walls: true, vision: false, config: {}, brightRatio: 0.5 });
+});
+
+test("custom save: the control saves a new preset from the open palette's live data", async () => {
+  const { hooks } = await loadPresetTools();
+  game.settings.set("core", "ambientLightPalette", { walls: true, vision: false, config: { color: "#stored0" } });
+  dialogAnswers.push(presetAnswer());
+  await clickSave(hooks, { walls: false, vision: true, config: { color: "#00ff00", dim: 20, bright: 10 } });
+  const [preset] = game.settings.get("light-presets", "customPresets").presets;
+  assert.deepEqual(preset, {
+    id: "custom-AbCdEfGh12345678", name: "Brazier", description: "", icon: "fa-solid fa-fire-burner", group: "flame",
+    brightRatio: 0.25, walls: false, vision: true, config: { color: "#00ff00" }
+  });
+  assert.equal(infos.length, 1);
+  assert.equal(warnings.length, 0);
+});
+
+test("custom save: with no palette open it captures the stored palette setting", async () => {
+  const { hooks } = await loadPresetTools();
+  game.settings.set("core", "ambientLightPalette", { walls: true, vision: true, config: { color: "#ab12cd" } });
+  dialogAnswers.push(presetAnswer());
+  await clickSave(hooks, { walls: false, vision: false, config: { color: "#live00" } }, { app: false });
+  const [preset] = game.settings.get("light-presets", "customPresets").presets;
+  assert.deepEqual([preset.vision, preset.config], [true, { color: "#ab12cd" }]);
+});
+
+test("custom save: a cancelled form saves nothing", async () => {
+  const { hooks } = await loadPresetTools();
+  settingWrites.length = 0;
+  dialogAnswers.push(null);
+  await clickSave(hooks, { walls: true, vision: false, config: {} });
+  assert.deepEqual(settingWrites, []);
+});
+
+test("custom save: a capture equal to an existing preset still saves, with a warning naming it", async () => {
+  const { hooks, presets } = await loadPresetTools();
+  const torch = presets.find(p => p.name === "presetTorch").createData;
+  dialogAnswers.push(presetAnswer());
+  await clickSave(hooks, torch);
+  assert.equal(game.settings.get("light-presets", "customPresets").presets.length, 1);
+  assert.equal(warnings.length, 1);
+  assert.ok(warnings[0].includes(EN["LIGHTPRESETS.Preset.presetTorch.Name"]), warnings[0]);
+  // A light that differs from every preset warns about nothing.
+  warnings.length = 0;
+  dialogAnswers.push(presetAnswer({ name: "Other" }));
+  await clickSave(hooks, { ...torch, config: { ...torch.config, color: "#010203" } });
+  assert.equal(warnings.length, 0);
+});
+
+test("custom save: the duplicate warning escapes a custom preset's name", async () => {
+  const name = '<img src="https://host/pixel">';
+  const { hooks } = await withCustom({ groups: [SCIFI], presets: [neon({ name })] });
+  dialogAnswers.push(presetAnswer());
+  await clickSave(hooks, { walls: true, vision: false, config: neon().config });
+  assert.equal(warnings.length, 1);
+  assert.ok(warnings[0].includes("&lt;img src=&quot;https://host/pixel&quot;&gt;"), warnings[0]);
+  assert.ok(!warnings[0].includes("<img"), warnings[0]);
+});
+
+test("custom window: Edit Preset offers Replace, which takes the light palette's settings", async () => {
+  const stored = storedPreset({ id: BRAZIER_ID, config: { color: "#ff8800" }, walls: true, vision: false });
+  const { menus } = await withCustom({ groups: [], presets: [stored] });
+  const Palette = foundry.applications.sheets.palette.AmbientLightPalette;
+  ui.placeablesPalette = Object.assign(new Palette(), { createData: { walls: false, vision: true, config: { color: "#00ff00" } } });
+  dialogAnswers.push(presetAnswer({ replace: true }));
+  await runAction(menus, "editPreset", BRAZIER_ID);
+  assert.ok(dialogs[0].content.includes('name="replace"'));
+  let [preset] = game.settings.get("light-presets", "customPresets").presets;
+  assert.deepEqual([preset.walls, preset.vision, preset.config], [false, true, { color: "#00ff00" }]);
+  dialogAnswers.push(presetAnswer({ replace: false }));
+  await runAction(menus, "editPreset", BRAZIER_ID);
+  [preset] = game.settings.get("light-presets", "customPresets").presets;
+  assert.deepEqual([preset.walls, preset.vision, preset.config], [false, true, { color: "#00ff00" }], "unticked keeps what is stored");
 });

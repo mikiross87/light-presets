@@ -1131,6 +1131,51 @@ function exportPack() {
 }
 
 /**
+ * The light palette's current data: the open palette window's live form (in select mode, the
+ * selected light), else the stored palette setting.
+ */
+function paletteSource() {
+  const Palette = foundry.applications.sheets.palette.AmbientLightPalette;
+  if ( ui.placeablesPalette instanceof Palette ) return ui.placeablesPalette.createData;
+  return game.settings.get("core", Palette.SETTING_KEY);
+}
+
+/**
+ * What a preset takes from the light palette: walls, vision and light config, never placement
+ * (hidden, position, rotation, elevation, levels). The palette has no dim or bright, so the
+ * bright ratio is bright/dim when a light supplies both, rounded to 0.05, else core's 0.5.
+ * @param {object} source        Palette data, as `createData` or the stored setting.
+ * @returns {{walls: boolean, vision: boolean, config: object, brightRatio: number}}
+ */
+function capturePalette(source) {
+  const { dim = 0, bright = 0, ...config } = foundry.utils.deepClone(source?.config ?? {});
+  const ratio = (dim > 0) ? Math.min(1, Math.max(0, Math.round(bright / dim * 20) / 20)) : 0.5;
+  return { walls: source?.walls ?? true, vision: source?.vision ?? false, config, brightRatio: ratio };
+}
+
+/** Save as Light Preset: the form prefilled from the palette, then stored, warning when it duplicates an existing preset. */
+async function saveFromPalette() {
+  const capture = capturePalette(paletteSource());
+  const preset = await presetForm({ capture });
+  if ( !preset ) return;
+  const createData = { walls: preset.walls, vision: preset.vision, hidden: false, config: lightConfig(preset.config) };
+  const same = [...REGISTERED.values()].find(p => foundry.utils.isEmpty(foundry.utils.diffObject(createData, p.createData)));
+  if ( !await saveCustomPreset(preset) || !same ) return;
+  const name = foundry.utils.escapeHTML(presetLabel(same));
+  ui.notifications.warn(t("Custom.DuplicateWarning", { name }));
+}
+
+Hooks.on("getHeaderControlsAmbientLightPalette", (app, controls) => {
+  controls.push({
+    icon: "fa-solid fa-floppy-disk",
+    label: "LIGHTPRESETS.Custom.SaveAsPreset",
+    action: "lightPresetsSaveAsPreset",
+    visible: () => game.user.isGM,
+    onClick: () => saveFromPalette()
+  });
+});
+
+/**
  * Custom Presets: the GM's own groups and presets, listed by group, with Edit and Delete on each
  * and New Group, Import and Export in the footer. Every action writes the customPresets setting
  * at once (its onChange rebuilds the toolbar) and re-renders this window, so there is no Save.
@@ -1226,7 +1271,7 @@ class CustomPresetsConfig extends foundry.applications.api.ApplicationV2 {
     const { presets } = loadCustomData(game.settings.get(MODULE_ID, CUSTOM_SETTING));
     const preset = presets.find(p => p.id === target.dataset.id);
     if ( !preset ) return;
-    const edited = await presetForm({ preset, capture: null });
+    const edited = await presetForm({ preset, capture: capturePalette(paletteSource()) });
     if ( edited && await saveCustomPreset(edited) ) this.render();
   }
 
@@ -1316,4 +1361,4 @@ Hooks.once("init", () => {
   };
 });
 
-export { validateCustomGroup, validateCustomPreset, loadCustomData, buildPack, mergePack, presetForm, importPack };
+export { capturePalette, validateCustomGroup, validateCustomPreset, loadCustomData, buildPack, mergePack, presetForm, importPack };
