@@ -12,6 +12,8 @@ a GM would never notice (CI, tooling, docs) needs no entry.
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-05
+
 ### Added
 
 - Save your own light presets. Set up the light palette and click Save as Light
@@ -114,7 +116,8 @@ a GM would never notice (CI, tooling, docs) needs no entry.
 - Hover tooltips describing each preset using Foundry's localized animation
   names
 
-[Unreleased]: https://github.com/mikiross87/light-presets/compare/v1.5.0...HEAD
+[Unreleased]: https://github.com/mikiross87/light-presets/compare/v1.6.0...HEAD
+[1.6.0]: https://github.com/mikiross87/light-presets/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/mikiross87/light-presets/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/mikiross87/light-presets/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/mikiross87/light-presets/compare/v1.2.1...v1.3.0
