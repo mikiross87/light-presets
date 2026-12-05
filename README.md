@@ -55,6 +55,24 @@ Hover a group for a tooltip listing its presets, or any preset for a tooltip car
 
 If you only use a few presets, open **Configure Settings → Light Presets → Configure Presets** and untick the ones you don't need. Each group has a toggle for all its presets at once. A group with nothing left disappears from the toolbar, and if only one group is left its presets sit directly in the toolbar, one click away. The choice applies to the whole world, so every GM sees the same toolbar. Lights you've already placed are not affected. If you hide the preset you're currently using, new lights keep using it until you pick another.
 
+### Custom presets
+
+You can save your own lights as presets. Set up a light in the light palette (the window core opens for a light's default settings), then click **Save as Light Preset** in its header. This is GM only, and it is the only way to make a custom preset. Give it a name, a description and an icon, and pick where it goes: Flame, Atmosphere, Magic, or a custom group.
+
+The preset takes the light settings the palette shows, including "constrained by walls" and vision. If exactly one light is selected, it also takes that light's bright and dim ratio. Otherwise the bright radius is half of dim, as in core. Saving a copy of an existing preset is allowed, and you get a warning that both will show in the toolbar. Custom presets have the tooltip "Custom preset", and they work like the built-in ones: click to draw, Shift-click to restyle selected lights.
+
+To manage them, open **Configure Settings → Light Presets → Custom Presets**. The window lists your groups and presets:
+
+- **New Group** makes a group of your own, with a name, a description and an icon. It sits in the toolbar next to Flame, Atmosphere and Magic.
+- **Edit** changes a preset's name, description, icon, group and bright ratio. Tick the replace option to overwrite its light settings with the light palette's current ones. Edit also renames a group.
+- **Delete** removes a preset or group. A group that still has presets can't be deleted: move or delete them first. Lights you've already placed keep their look.
+
+Changes apply right away. Custom presets can be hidden in **Configure Presets** like the built-in ones. The built-in presets can't be edited. To change one, hide it and save your own.
+
+#### Sharing packs
+
+**Export** writes every custom group and preset to `light-presets-<world id>.json`. **Import** reads a file like that into another world. An entry with the same id as one you already have replaces it, so importing an updated pack updates it in place. New entries are added. Entries that aren't valid are skipped and listed in the console (F12). A file that isn't a Light Presets pack changes nothing.
+
 ## How it works
 
 - Clicking a preset stores its data in Foundry's core light palette setting (`core.ambientLightPalette`), the V14 mechanism that supplies defaults for newly drawn lights. This is the same pattern core uses for its wall type presets.
