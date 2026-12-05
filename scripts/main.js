@@ -1173,7 +1173,9 @@ function paletteSource() {
  * What a preset takes from the light palette: walls, vision and light config, never placement
  * (hidden, position, rotation, elevation, levels). The palette has no dim or bright, so the
  * bright ratio is bright/dim when a light supplies both, rounded to 0.05, else core's 0.5.
- * @param {object} source        Palette data, as `createData` or the stored setting.
+ * @param {object} source        Palette data from paletteSource(): an open palette's
+ *                               `document._source` (with a selected light's dim and bright),
+ *                               or the stored palette setting when no palette is open.
  * @returns {{walls: boolean, vision: boolean, config: object, brightRatio: number}}
  */
 function capturePalette(source) {
@@ -1253,8 +1255,8 @@ class CustomPresetsConfig extends foundry.applications.api.ApplicationV2 {
         <div class="form-group">
           <label></label>
           <div class="form-fields">
-            ${button("editGroup", key, "fa-solid fa-pen-to-square", edit)}
-            ${button("deleteGroup", key, "fa-solid fa-trash", remove)}
+            ${button("editGroup", key, "fa-solid fa-pen-to-square", t("Custom.GroupEdit"))}
+            ${button("deleteGroup", key, "fa-solid fa-trash", t("Custom.GroupDelete"))}
           </div>
         </div>` : "";
       return `
@@ -1352,6 +1354,8 @@ Hooks.once("init", () => {
     onChange: () => {
       registerCustom();
       onHiddenPresetsChange();
+      // Another GM's change, or a save from the palette header, also reaches an open window.
+      foundry.applications.instances.get(CustomPresetsConfig.DEFAULT_OPTIONS.id)?.render();
     }
   });
   game.settings.registerMenu(MODULE_ID, "presetVisibility", {

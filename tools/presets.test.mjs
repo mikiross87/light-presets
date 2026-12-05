@@ -1460,6 +1460,26 @@ test("custom window: Edit Preset offers Replace, which takes the light palette's
   assert.deepEqual([preset.walls, preset.vision, preset.config], [false, true, { color: "#00ff00" }], "unticked keeps what is stored");
 });
 
+test("custom window: an open Custom Presets window re-renders when the setting changes elsewhere", async () => {
+  await loadPresetTools();
+  let renders = 0;
+  foundry.applications.instances.set("light-presets-custom", { render: () => renders++ });
+  // Another GM's change, or a save from the palette header, arrives through the setting's onChange.
+  await game.settings.set("light-presets", "customPresets", { groups: [SCIFI], presets: [] });
+  assert.equal(renders, 1);
+});
+
+test("custom window: a custom group's Edit and Delete say they act on the group", async () => {
+  const { menus } = await withCustom({ groups: [SCIFI], presets: [neon()] });
+  const html = await new (menus.customPresets.type)()._renderHTML();
+  const label = action => html.match(new RegExp(`data-action="${action}" data-id="[^"]+" data-tooltip="([^"]+)" aria-label="([^"]+)"`)).slice(1);
+  assert.deepEqual(label("editGroup"), [EN["LIGHTPRESETS.Custom.GroupEdit"], EN["LIGHTPRESETS.Custom.GroupEdit"]]);
+  assert.deepEqual(label("deleteGroup"), [EN["LIGHTPRESETS.Custom.GroupDelete"], EN["LIGHTPRESETS.Custom.GroupDelete"]]);
+  assert.deepEqual(label("editPreset"), [EN["LIGHTPRESETS.Custom.Edit"], EN["LIGHTPRESETS.Custom.Edit"]]);
+  assert.equal(EN["LIGHTPRESETS.Custom.GroupEdit"], "Edit group");
+  assert.equal(EN["LIGHTPRESETS.Custom.GroupDelete"], "Delete group");
+});
+
 test("custom window: a custom group's legend holds only its icon and name, its buttons sit on a row below", async () => {
   // Buttons inside the <legend> stack under the name and push the fieldset border down.
   const { menus } = await withCustom({ groups: [SCIFI], presets: [neon()] });
