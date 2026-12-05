@@ -1218,13 +1218,22 @@ test("custom window: the bright ratio accepts any value from 0 to 1, such as an 
   assert.match(dialogs[0].content, /<input type="number" name="brightRatio" value="0.33" min="0" max="1" step="any" required>/);
 });
 
-/** Open a light palette showing `createData`, then click its Save as Light Preset control. */
-async function clickSave(hooks, createData, { app = true } = {}) {
+/**
+ * Open a light palette as core shapes it: `createData` is the stored setting, the form lives in
+ * `document._source`, and `controlled` holds the selected light documents. Then click its
+ * Save as Light Preset control.
+ */
+async function clickSave(hooks, form, { open = true, select = [], stale = {} } = {}) {
   const Palette = foundry.applications.sheets.palette.AmbientLightPalette;
   const controls = [];
-  const palette = Object.assign(new Palette(), { createData });
+  const palette = Object.assign(new Palette(), {
+    get createData() { return game.settings.get("core", "ambientLightPalette"); },
+    document: { _source: { ...form, config: { ...stale, ...form.config } } },
+    isSelect: select.length > 0,
+    controlled: select.map(config => ({ _source: { config } }))
+  });
   hooks.getHeaderControlsAmbientLightPalette(palette, controls);
-  ui.placeablesPalette = app ? palette : null;
+  ui.placeablesPalette = open ? palette : null;
   assert.equal(controls.length, 1);
   game.i18n.localize(controls[0].label);
   return await controls[0].onClick(new Event("click"));
@@ -1262,12 +1271,14 @@ test("custom save: the control saves a new preset from the open palette's live d
   const { hooks } = await loadPresetTools();
   game.settings.set("core", "ambientLightPalette", { walls: true, vision: false, config: { color: "#stored0" } });
   dialogAnswers.push(presetAnswer());
-  await clickSave(hooks, { walls: false, vision: true, config: { color: "#00ff00", dim: 20, bright: 10 } });
+  // Draw mode: the form in document._source, whatever stale dim/bright it carries.
+  await clickSave(hooks, { walls: false, vision: true, config: { color: "#00ff00" } }, { stale: { dim: 20, bright: 10 } });
   const [preset] = game.settings.get("light-presets", "customPresets").presets;
   assert.deepEqual(preset, {
     id: "custom-AbCdEfGh12345678", name: "Brazier", description: "", icon: "fa-solid fa-fire-burner", group: "flame",
     brightRatio: 0.25, walls: false, vision: true, config: { color: "#00ff00" }
   });
+  assert.match(dialogs[0].content, /name="brightRatio" value="0.5"/, "draw mode ignores the stale dim 20 / bright 10 on the document");
   assert.equal(infos.length, 1);
   assert.equal(warnings.length, 0);
 });
@@ -1276,9 +1287,21 @@ test("custom save: with no palette open it captures the stored palette setting",
   const { hooks } = await loadPresetTools();
   game.settings.set("core", "ambientLightPalette", { walls: true, vision: true, config: { color: "#ab12cd" } });
   dialogAnswers.push(presetAnswer());
-  await clickSave(hooks, { walls: false, vision: false, config: { color: "#live00" } }, { app: false });
+  await clickSave(hooks, { walls: false, vision: false, config: { color: "#live00" } }, { open: false });
   const [preset] = game.settings.get("light-presets", "customPresets").presets;
   assert.deepEqual([preset.vision, preset.config], [true, { color: "#ab12cd" }]);
+});
+
+test("custom save: select mode takes the bright ratio from exactly one selected light", async () => {
+  const { hooks } = await loadPresetTools();
+  const form = { walls: true, vision: false, config: { color: "#00ff00" } };
+  dialogAnswers.push(presetAnswer({ name: "One" }), presetAnswer({ name: "Two" }));
+  await clickSave(hooks, form, { select: [{ dim: 40, bright: 10 }] });
+  await clickSave(hooks, form, { select: [{ dim: 40, bright: 10 }, { dim: 20, bright: 20 }] });
+  // The stubbed randomID is constant, so the second save replaces the first; the forms show each ratio.
+  assert.deepEqual(game.settings.get("light-presets", "customPresets").presets.map(p => p.config), [{ color: "#00ff00" }]);
+  assert.match(dialogs[0].content, /name="brightRatio" value="0.25"/);
+  assert.match(dialogs[1].content, /name="brightRatio" value="0.5"/);
 });
 
 test("custom save: a cancelled form saves nothing", async () => {
@@ -1318,7 +1341,10 @@ test("custom window: Edit Preset offers Replace, which takes the light palette's
   const stored = storedPreset({ id: BRAZIER_ID, config: { color: "#ff8800" }, walls: true, vision: false });
   const { menus } = await withCustom({ groups: [], presets: [stored] });
   const Palette = foundry.applications.sheets.palette.AmbientLightPalette;
-  ui.placeablesPalette = Object.assign(new Palette(), { createData: { walls: false, vision: true, config: { color: "#00ff00" } } });
+  ui.placeablesPalette = Object.assign(new Palette(), {
+    createData: { walls: true, vision: false, config: {} },
+    document: { _source: { walls: false, vision: true, config: { color: "#00ff00" } } }, isSelect: false, controlled: []
+  });
   dialogAnswers.push(presetAnswer({ replace: true }));
   await runAction(menus, "editPreset", BRAZIER_ID);
   assert.ok(dialogs[0].content.includes('name="replace"'));

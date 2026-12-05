@@ -1073,7 +1073,7 @@ async function presetForm({ preset = null, capture = null } = {}) {
     </div>
     <div class="form-group">
       <label>${t("Custom.Field.BrightRatio")}</label>
-      <div class="form-fields"><input type="number" name="brightRatio" value="${preset?.brightRatio ?? 0.5}" min="0" max="1" step="any" required></div>
+      <div class="form-fields"><input type="number" name="brightRatio" value="${preset?.brightRatio ?? capture?.brightRatio ?? 0.5}" min="0" max="1" step="any" required></div>
       <p class="hint">${t("Custom.Field.BrightRatioHint")}</p>
     </div>
     ${(preset && capture) ? `
@@ -1131,13 +1131,22 @@ function exportPack() {
 }
 
 /**
- * The light palette's current data: the open palette window's live form (in select mode, the
- * selected light), else the stored palette setting.
+ * The light palette's current data. An open palette window shows its form in `document`
+ * (core's `createData` is only the stored setting, stale while the form is edited). Its dim and
+ * bright count only when exactly one light is selected, since `document` keeps stale values
+ * from earlier selections; otherwise the bright ratio falls back to the default. With no
+ * palette open, the stored setting.
  */
 function paletteSource() {
   const Palette = foundry.applications.sheets.palette.AmbientLightPalette;
-  if ( ui.placeablesPalette instanceof Palette ) return ui.placeablesPalette.createData;
-  return game.settings.get("core", Palette.SETTING_KEY);
+  const palette = ui.placeablesPalette;
+  if ( !(palette instanceof Palette) ) return game.settings.get("core", Palette.SETTING_KEY);
+  const { walls, vision, config } = foundry.utils.deepClone(palette.document._source);
+  delete config?.dim;
+  delete config?.bright;
+  const [light, ...more] = palette.isSelect ? palette.controlled : [];
+  const { dim, bright } = (light && !more.length) ? (light._source?.config ?? light.document?._source?.config ?? {}) : {};
+  return { walls, vision, config: { ...config, dim, bright } };
 }
 
 /**
