@@ -613,6 +613,98 @@ test("custom data: the setting is registered with an empty default", async () =>
   assert.deepEqual(game.settings.get("light-presets", "customPresets"), { groups: [], presets: [] });
 });
 
+test("custom data: an id given as an array is rejected, for groups and presets", async () => {
+  const { validateCustomGroup, validateCustomPreset } = await customTools();
+  assert.ok(validateCustomGroup({ id: [CUSTOM_GROUP], name: "G" }).errors.length > 0);
+  assert.ok(validateCustomPreset(presetEntry({ id: [CUSTOM_ID] }), new Set(["flame"]), stubSchema).errors.length > 0);
+});
+
+const PACK_GROUP = { id: CUSTOM_GROUP, name: "Sci-fi", icon: "fa-solid fa-rocket" };
+const packText = (overrides = {}) => JSON.stringify({ format: "light-presets-pack", version: 1, groups: [], presets: [], ...overrides });
+const EMPTY = { groups: [], presets: [] };
+const storedPreset = (overrides = {}) => ({
+  id: CUSTOM_ID, name: "Neon Sign", description: "", icon: "fa-solid fa-lightbulb", group: "flame",
+  brightRatio: 0.25, walls: true, vision: false, config: {}, ...overrides
+});
+
+test("custom pack: buildPack wraps only the valid stored entries", async () => {
+  const { buildPack } = await customTools();
+  const good = storedPreset();
+  assert.deepEqual(buildPack({ groups: [PACK_GROUP, { id: "nope", name: "Bad" }], presets: [good, { id: "x" }] }),
+    { format: "light-presets-pack", version: 1, groups: [PACK_GROUP], presets: [good] });
+  assert.deepEqual(buildPack("garbage"), { format: "light-presets-pack", version: 1, groups: [], presets: [] });
+});
+
+test("custom pack: unparseable text, a wrong format or a wrong version is a no-op error", async () => {
+  const { mergePack } = await customTools();
+  assert.deepEqual(mergePack(EMPTY, "{not json", stubSchema), { ok: false, error: "parse" });
+  assert.deepEqual(mergePack(EMPTY, "null", stubSchema), { ok: false, error: "format" });
+  assert.deepEqual(mergePack(EMPTY, packText({ format: "other" }), stubSchema), { ok: false, error: "format" });
+  assert.deepEqual(mergePack(EMPTY, packText({ version: 2 }), stubSchema), { ok: false, error: "version" });
+  assert.deepEqual(mergePack(EMPTY, packText({ version: undefined }), stubSchema), { ok: false, error: "version" });
+});
+
+test("custom pack: new ids are appended and existing ids are replaced in place", async () => {
+  const { mergePack } = await customTools();
+  const a = storedPreset({ id: "custom-AAAAAAAAAAAAAAAA", name: "A" });
+  const b = storedPreset({ id: "custom-BBBBBBBBBBBBBBBB", name: "B" });
+  const c = storedPreset({ id: "custom-CCCCCCCCCCCCCCCC", name: "C" });
+  const current = { groups: [PACK_GROUP], presets: [a, b] };
+  const result = mergePack(current, packText({
+    groups: [{ ...PACK_GROUP, name: "Renamed" }], presets: [{ ...a, name: "A2" }, c]
+  }), stubSchema);
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.data.groups, [{ ...PACK_GROUP, name: "Renamed" }]);
+  assert.deepEqual(result.data.presets.map(p => p.name), ["A2", "B", "C"]);
+  assert.deepEqual(result.summary, { addedPresets: 1, addedGroups: 0, updated: 2, skipped: 0 });
+  assert.equal(current.presets[0].name, "A", "the input is not mutated");
+});
+
+test("custom pack: invalid entries are skipped with their reasons", async () => {
+  const { mergePack } = await customTools();
+  const bad = { id: "nope", name: "Bad" };
+  const badPreset = storedPreset({ brightRatio: 5 });
+  const dup = storedPreset({ name: "Second" });
+  const result = mergePack(EMPTY, packText({ groups: [bad], presets: [storedPreset(), badPreset, dup, null] }), stubSchema);
+  assert.deepEqual(result.data.presets.map(p => p.name), ["Neon Sign"]);
+  assert.deepEqual(result.summary, { addedPresets: 1, addedGroups: 0, updated: 0, skipped: 4 });
+  assert.deepEqual(result.skipped.map(s => s.entry), [bad, badPreset, dup, null]);
+  assert.ok(result.skipped.every(s => s.errors.length > 0));
+});
+
+test("custom pack: a preset in a skipped group is skipped, one in an existing world group is kept", async () => {
+  const { mergePack } = await customTools();
+  const badGroup = { ...PACK_GROUP, name: "" };
+  const orphan = storedPreset({ group: CUSTOM_GROUP });
+  const skippedResult = mergePack(EMPTY, packText({ groups: [badGroup], presets: [orphan] }), stubSchema);
+  assert.deepEqual(skippedResult.data, EMPTY);
+  assert.equal(skippedResult.summary.skipped, 2);
+  const kept = mergePack({ groups: [PACK_GROUP], presets: [] }, packText({ presets: [orphan] }), stubSchema);
+  assert.deepEqual(kept.data.presets, [orphan]);
+  assert.equal(kept.summary.addedPresets, 1);
+  const together = mergePack(EMPTY, packText({ groups: [PACK_GROUP], presets: [orphan] }), stubSchema);
+  assert.deepEqual(together.summary, { addedPresets: 1, addedGroups: 1, updated: 0, skipped: 0 });
+});
+
+test("custom pack: a schema rejection skips the preset", async () => {
+  const { mergePack } = await customTools();
+  const result = mergePack(EMPTY, packText({ presets: [storedPreset({ config: { color: "not-a-colour" } })] }), stubSchema);
+  assert.equal(result.summary.skipped, 1);
+  assert.deepEqual(result.skipped[0].errors, ["bad colour"]);
+});
+
+test("custom pack: export then import round-trips, and importing again changes nothing", async () => {
+  const { buildPack, mergePack } = await customTools();
+  const data = { groups: [PACK_GROUP], presets: [storedPreset({ group: CUSTOM_GROUP }), storedPreset({ id: "custom-DDDDDDDDDDDDDDDD" })] };
+  const text = JSON.stringify(buildPack(data));
+  const first = mergePack(EMPTY, text, stubSchema);
+  assert.deepEqual(first.data, data);
+  assert.deepEqual(first.summary, { addedPresets: 2, addedGroups: 1, updated: 0, skipped: 0 });
+  const again = mergePack(first.data, text, stubSchema);
+  assert.deepEqual(again.data, data);
+  assert.deepEqual(again.summary, { addedPresets: 0, addedGroups: 0, updated: 3, skipped: 0 });
+});
+
 /** Load the module, then store custom data the way the Custom Presets window does, and start up as Foundry does. */
 async function withCustom(data) {
   const env = await loadPresetTools();

@@ -734,7 +734,7 @@ const isPlainObject = value => !!value && (typeof value === "object") && !Array.
 
 /** Shared by groups and presets: a trimmed 1-64 character name and a Font Awesome icon (default when invalid). */
 function validateCustomCommon(entry, defaultIcon, errors) {
-  if ( !CUSTOM_ID_PATTERN.test(entry.id) ) errors.push("id must be \"custom-\" followed by 16 letters or digits");
+  if ( (typeof entry.id !== "string") || !CUSTOM_ID_PATTERN.test(entry.id) ) errors.push("id must be \"custom-\" followed by 16 letters or digits");
   const name = (typeof entry.name === "string") ? entry.name.trim() : "";
   if ( !name || (name.length > 64) ) errors.push("name must be 1 to 64 characters");
   const icon = ((typeof entry.icon === "string") && ICON_PATTERN.test(entry.icon)) ? entry.icon : defaultIcon;
@@ -837,6 +837,80 @@ function loadCustomData(raw, checkSchema = coreSchemaCheck) {
   return out;
 }
 
+const PACK_FORMAT = "light-presets-pack";
+const PACK_VERSION = 1;
+
+/** The export file's content: every valid stored group and preset. */
+function buildPack(raw) {
+  const { groups, presets } = loadCustomData(raw);
+  return { format: PACK_FORMAT, version: PACK_VERSION, groups, presets };
+}
+
+/**
+ * Merge a pack's text into the stored custom data by id: an existing id is replaced in place,
+ * a new one is appended. Each file entry is validated on its own and invalid ones are skipped.
+ * @param {*} currentRaw                 The current customPresets setting value.
+ * @param {string} text                  The pack file's content.
+ * @param {Function} [checkSchema]       Returns core's error message for a full config, or null.
+ * @returns {{ok: true, data: object, summary: object, skipped: {entry: *, errors: string[]}[]}
+ *   |{ok: false, error: "parse"|"format"|"version"}} `data` is the new setting value in stored form.
+ */
+function mergePack(currentRaw, text, checkSchema = coreSchemaCheck) {
+  let pack;
+  try {
+    pack = JSON.parse(text);
+  } catch(err) {
+    return { ok: false, error: "parse" };
+  }
+  if ( !isPlainObject(pack) || (pack.format !== PACK_FORMAT) ) return { ok: false, error: "format" };
+  if ( pack.version !== PACK_VERSION ) return { ok: false, error: "version" };
+
+  const current = isPlainObject(currentRaw) ? currentRaw : {};
+  const data = {
+    groups: Array.isArray(current.groups) ? [...current.groups] : [],
+    presets: Array.isArray(current.presets) ? [...current.presets] : []
+  };
+  const summary = { addedPresets: 0, addedGroups: 0, updated: 0, skipped: 0 };
+  const skipped = [];
+  const seen = new Set();
+  const skip = (entry, errors) => {
+    skipped.push({ entry, errors });
+    summary.skipped++;
+  };
+  const place = (list, item, added) => {
+    const index = list.findIndex(existing => existing?.id === item.id);
+    if ( index === -1 ) {
+      list.push(item);
+      summary[added]++;
+    } else {
+      list[index] = item;
+      summary.updated++;
+    }
+  };
+
+  const groupKeys = new Set([...Object.keys(GROUPS), ...loadCustomData(currentRaw, checkSchema).groups.map(g => g.id)]);
+  for ( const entry of Array.isArray(pack.groups) ? pack.groups : [] ) {
+    const result = validateCustomGroup(entry);
+    if ( result.errors ) skip(entry, result.errors);
+    else if ( seen.has(result.group.id) ) skip(entry, ["duplicate id"]);
+    else {
+      seen.add(result.group.id);
+      groupKeys.add(result.group.id);
+      place(data.groups, result.group, "addedGroups");
+    }
+  }
+  for ( const entry of Array.isArray(pack.presets) ? pack.presets : [] ) {
+    const result = validateCustomPreset(entry, groupKeys, checkSchema);
+    if ( result.errors ) skip(entry, result.errors);
+    else if ( seen.has(result.preset.id) ) skip(entry, ["duplicate id"]);
+    else {
+      seen.add(result.preset.id);
+      place(data.presets, result.preset, "addedPresets");
+    }
+  }
+  return { ok: true, data, summary, skipped };
+}
+
 /**
  * Replace the custom entries in REGISTERED and customGroups with the valid ones from the
  * customPresets setting. Invalid stored entries are reported and left in the setting.
@@ -923,4 +997,4 @@ Hooks.once("init", () => {
   };
 });
 
-export { validateCustomGroup, validateCustomPreset, loadCustomData };
+export { validateCustomGroup, validateCustomPreset, loadCustomData, buildPack, mergePack };
