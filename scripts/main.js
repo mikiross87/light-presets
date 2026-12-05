@@ -954,7 +954,8 @@ async function writeCustom(list, item) {
   if ( index === -1 ) raw[list].push(item);
   else raw[list][index] = item;
   await game.settings.set(MODULE_ID, CUSTOM_SETTING, raw);
-  ui.notifications.info(t("Custom.Notify.Saved", { name: item.name }));
+  // Core renders a finished notification as HTML and only escapes `format` values, so escape names here.
+  ui.notifications.info(t("Custom.Notify.Saved", { name: foundry.utils.escapeHTML(item.name) }));
   return true;
 }
 
@@ -988,14 +989,14 @@ async function deleteCustom(kind, id) {
   const { groups, presets } = loadCustomData(game.settings.get(MODULE_ID, CUSTOM_SETTING));
   const entry = (kind === "group" ? groups : presets).find(e => e.id === id);
   if ( !entry ) return false;
+  const name = foundry.utils.escapeHTML(entry.name);
   if ( kind === "group" ) {
     const count = presets.filter(p => p.group === id).length;
     if ( count ) {
-      ui.notifications.warn(t("Custom.Notify.GroupNotEmpty", { name: entry.name, count }));
+      ui.notifications.warn(t("Custom.Notify.GroupNotEmpty", { name, count }));
       return false;
     }
   }
-  const name = foundry.utils.escapeHTML(entry.name);
   const confirmed = await foundry.applications.api.DialogV2.confirm({
     window: { title: t("Custom.DeleteTitle", { name: entry.name }) },
     content: `<p>${t("Custom.DeleteContent", { name })}</p>`
@@ -1005,7 +1006,7 @@ async function deleteCustom(kind, id) {
   const list = kind === "group" ? "groups" : "presets";
   raw[list] = raw[list].filter(e => e?.id !== id);
   await game.settings.set(MODULE_ID, CUSTOM_SETTING, raw);
-  ui.notifications.info(t("Custom.Notify.Deleted", { name: entry.name }));
+  ui.notifications.info(t("Custom.Notify.Deleted", { name }));
   return true;
 }
 
@@ -1072,7 +1073,7 @@ async function presetForm({ preset = null, capture = null } = {}) {
     </div>
     <div class="form-group">
       <label>${t("Custom.Field.BrightRatio")}</label>
-      <div class="form-fields"><input type="number" name="brightRatio" value="${preset?.brightRatio ?? 0.5}" min="0" max="1" step="0.05" required></div>
+      <div class="form-fields"><input type="number" name="brightRatio" value="${preset?.brightRatio ?? 0.5}" min="0" max="1" step="any" required></div>
       <p class="hint">${t("Custom.Field.BrightRatioHint")}</p>
     </div>
     ${(preset && capture) ? `
