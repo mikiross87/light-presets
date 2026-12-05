@@ -34,6 +34,34 @@ function diffObject(original, other) {
   return diff;
 }
 
+// How core's LightData casts each field before validating (DataField#clean): ColorField is
+// Color.from(value).css, whose parseInt(…, 16) stops at the first non-hex character; numbers go
+// through Number(); BooleanField is `value === "true"` for strings. Unknown keys are pruned.
+const castNumber = Number;
+const castBoolean = value => (typeof value === "string" ? value === "true" : (typeof value === "object" ? false : Boolean(value)));
+const castColor = value => {
+  if ( (value === null) || (value === undefined) ) return value;
+  const hex = parseInt(String(value).replace(/^#/, ""), 16);
+  if ( Number.isNaN(hex) ) throw new Error("bad colour");
+  return `#${hex.toString(16).padStart(6, "0")}`;
+};
+const LIGHT_FIELDS = {
+  negative: castBoolean, priority: castNumber, alpha: castNumber, angle: castNumber, bright: castNumber,
+  color: castColor, coloration: castNumber, dim: castNumber, attenuation: castNumber, luminosity: castNumber,
+  saturation: castNumber, contrast: castNumber, shadows: castNumber,
+  animation: { type: value => value, speed: castNumber, intensity: castNumber, reverse: castBoolean },
+  darkness: { min: castNumber, max: castNumber }
+};
+function cleanLight(data, fields = LIGHT_FIELDS) {
+  const out = {};
+  for ( const [key, field] of Object.entries(fields) ) {
+    const value = data?.[key];
+    if ( typeof field === "object" ) out[key] = cleanLight((value && (typeof value === "object")) ? value : {}, field);
+    else if ( value !== undefined ) out[key] = field(value);
+  }
+  return out;
+}
+
 const EN_PATH = new URL("../lang/en.json", import.meta.url);
 
 /** Flatten nested translation JSON to dotted keys, as Foundry does. */
@@ -88,9 +116,16 @@ async function loadPresetTools() {
       readTextFromFile: async file => file.text
     },
     canvas: { layers: { LightingLayer: class { _updateDragPreview() {} } } },
-    // Core's LightData, which accepts anything here: these tests cover the module's own checks.
-    data: { LightData: class { constructor() {} } },
+    // Core's LightData, cleaning its source like core does for the fields these tests use.
+    data: {
+      LightData: class {
+        constructor(data) { this._source = cleanLight(data); }
+        toObject() { return structuredClone(this._source); }
+      }
+    },
     applications: {
+      // Core's registry of open ApplicationV2 windows, by id.
+      instances: new Map(),
       api: {
         ApplicationV2: class {},
         // Resolves to the next answer a test queued, as if the GM filled in and submitted the dialog.
@@ -544,8 +579,15 @@ async function customTools() {
   return await import("../scripts/main.js");
 }
 
-// Stands in for core's LightData check, which these tests do not load.
-const stubSchema = config => (config.color === "not-a-colour" ? "bad colour" : null);
+// Stands in for core's LightData check, which these tests do not load: cleans like core, and
+// rejects a colour with no leading hex digit.
+const stubSchema = config => {
+  try {
+    return { config: cleanLight({ ...config, dim: 0, bright: 0 }) };
+  } catch(err) {
+    return { error: err.message };
+  }
+};
 const CUSTOM_GROUP = "custom-k3Jd9aQ2k3Jd9aQ2";
 const CUSTOM_ID = "custom-Zp81fLq0Zp81fLq0";
 const presetEntry = (overrides = {}) => ({ id: CUSTOM_ID, name: "Neon Sign", group: "flame", brightRatio: 0.25, config: {}, ...overrides });
@@ -608,6 +650,24 @@ test("custom data: dim and bright are dropped from the stored config", async () 
   const { preset } = validateCustomPreset(presetEntry({ config: { dim: 30, bright: 15, color: "#ffffff" } }), new Set(["flame"]), stubSchema);
   assert.deepEqual(preset.config, { color: "#ffffff" });
   assert.equal(preset.description, "");
+});
+
+test("custom data: the config is stored as core cleans it, for only the keys the entry gave", async () => {
+  const { validateCustomPreset } = await customTools();
+  const config = {
+    color: "FF3FA4", alpha: "0.5", negative: "yes", glow: 3, dim: 30,
+    animation: { type: "pulse", speed: "6", bogus: 1 }
+  };
+  const { preset } = validateCustomPreset(presetEntry({ config }), new Set(["flame"]), stubSchema);
+  assert.deepEqual(preset.config, { color: "#ff3fa4", alpha: 0.5, negative: false, animation: { type: "pulse", speed: 6 } });
+});
+
+test("custom data: markup after a colour's hex digits is not stored", async () => {
+  // Core casts before it validates: parseInt stops at "<", so the schema sees a valid #ff3fa4.
+  const { validateCustomPreset } = await customTools();
+  const color = "#ff3fa4<img src=x onerror=alert(1)>";
+  const { preset } = validateCustomPreset(presetEntry({ config: { color } }), new Set(["flame"]), stubSchema);
+  assert.equal(preset.config.color, "#ff3fa4");
 });
 
 test("custom data: walls and vision default to true and false and must be booleans", async () => {
@@ -842,6 +902,50 @@ test("custom toolbar: a light matching a custom preset is tagged with its id, bu
   assert.deepEqual(createLight(structuredClone(lighting.tools["custom-T0rchT0rchT0rch0"].createData)),
     [{ "flags.light-presets.preset": "presetTorch" }]);
   lighting.tools.lightPresetBack.onChange();
+});
+
+test("custom toolbar: an imported colour carrying markup reaches the toolclip as its hex value only", async () => {
+  const { mergePack } = await customTools();
+  const color = "#ff3fa4<img src=x onerror=alert(1)>";
+  const { data } = mergePack(EMPTY, packText({ groups: [SCIFI], presets: [neon({ config: { ...neon().config, color } })] }));
+  const { lighting } = await withCustom(data);
+  lighting.tools[SCIFI_TOOL].onChange();
+  const { items } = lighting.tools[CUSTOM_ID].toolclip;
+  assert.ok(items.some(i => i.content === "#ff3fa4"));
+  assert.ok(!JSON.stringify(items).includes("<img"), JSON.stringify(items));
+  lighting.tools.lightPresetBack.onChange();
+});
+
+test("custom toolbar: a colour that slips past the schema is still escaped in the toolclip", async () => {
+  const env = await loadPresetTools();
+  // A LightData that keeps whatever it is given, standing in for a future core cast that lets markup through.
+  foundry.data.LightData = class {
+    constructor(data) { this._source = structuredClone(data); }
+    toObject() { return structuredClone(this._source); }
+  };
+  const color = "#ff3fa4<img src=x onerror=alert(1)>";
+  await game.settings.set("light-presets", "customPresets", { groups: [SCIFI], presets: [neon({ config: { ...neon().config, color } })] });
+  env.hooks.getSceneControlButtons({ lighting: env.lighting });
+  env.lighting.tools[SCIFI_TOOL].onChange();
+  const { items } = env.lighting.tools[CUSTOM_ID].toolclip;
+  assert.ok(items.some(i => i.content === "#ff3fa4&lt;img src=x onerror=alert(1)&gt;"), JSON.stringify(items));
+  env.lighting.tools.lightPresetBack.onChange();
+});
+
+test("custom toolbar: an imported preset with an uppercase or #-less colour still tags the lights it draws", async () => {
+  // Core keeps the palette and placed lights cleaned: the colour lowercase with "#".
+  const reference = await withCustom({ groups: [SCIFI], presets: [neon()] });
+  reference.lighting.tools[SCIFI_TOOL].onChange();
+  const source = structuredClone(reference.lighting.tools[CUSTOM_ID].createData);
+  reference.lighting.tools.lightPresetBack.onChange();
+  const { mergePack } = await import("../scripts/main.js");
+  for ( const color of ["#FF3FA4", "ff3fa4"] ) {
+    const { data } = mergePack(EMPTY, packText({ groups: [SCIFI], presets: [neon({ config: { ...neon().config, color } })] }));
+    const { hooks } = await withCustom(data);
+    const updates = [];
+    hooks.preCreateAmbientLight({ _source: source, updateSource: u => updates.push(u) });
+    assert.deepEqual(updates, [{ "flags.light-presets.preset": CUSTOM_ID }], color);
+  }
 });
 
 test("custom toolbar: Shift-click and the drag preview use a custom preset's ratio", async () => {

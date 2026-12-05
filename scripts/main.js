@@ -401,12 +401,15 @@ function describeBrightRatio(ratio) {
   return t("Toolclip.RadiusPercent", { percent: Math.round(ratio * 100) });
 }
 
-/** Build toolclip spec lines from the preset's full light config. */
-function describeConfig(config, brightRatio) {
+/**
+ * Build toolclip spec lines from the preset's full light config. A custom preset's colour is
+ * escaped as well, though its validation already stores core's cleaned hex value.
+ */
+function describeConfig(config, brightRatio, custom = false) {
   const items = [];
   const anim = config.animation;
   if ( config.negative ) items.push({ heading: t("Toolclip.Type"), content: t("Toolclip.TypeDarkness") });
-  if ( config.color ) items.push({ heading: t("Toolclip.Color"), content: config.color });
+  if ( config.color ) items.push({ heading: t("Toolclip.Color"), content: toolclipText(config.color, custom) });
   const animConfig = CONFIG.Canvas.lightAnimations[anim.type] ?? CONFIG.Canvas.darknessAnimations[anim.type];
   items.push({
     heading: t("Toolclip.Animation"),
@@ -525,7 +528,7 @@ function presetTool(preset, order) {
       items: preset.custom ? [
         // A custom preset may sit in a built-in group, so its last spec line says it is custom.
         ...(preset.description ? [{ paragraph: toolclipText(preset.description, true) }] : []),
-        ...describeConfig(preset.config, preset.brightRatio),
+        ...describeConfig(preset.config, preset.brightRatio, true),
         { paragraph: t("Toolclip.CustomPreset") },
         { paragraph: t("Toolclip.PresetHint") }
       ] : [
@@ -755,22 +758,34 @@ function validateCustomGroup(entry) {
 /**
  * Check a full light config against core's LightData schema in strict mode. dim and bright are
  * required there but dropped from presets (the drag supplies them), so they are filled in first.
- * @returns {string|null} Core's error message, or null when valid.
+ * Core casts before it validates (a colour keeps only its leading hex digits, "0.5" becomes 0.5,
+ * unknown keys are pruned), so the cleaned config is what passed, not the one given.
+ * @returns {{config: object}|{error: string}} Core's cleaned config, or its error message.
  */
 function coreSchemaCheck(fullConfig) {
   try {
-    new foundry.data.LightData({ ...fullConfig, dim: 0, bright: 0 }, { strict: true });
-    return null;
+    const model = new foundry.data.LightData({ ...fullConfig, dim: 0, bright: 0 }, { strict: true });
+    return { config: model.toObject() };
   } catch(err) {
-    return err.message;
+    return { error: err.message };
   }
+}
+
+/** The values of `cleaned` at only the paths `given` has, nested objects included; paths core pruned are dropped. */
+function pickGiven(given, cleaned) {
+  const out = {};
+  for ( const [key, value] of Object.entries(given) ) {
+    if ( !Object.hasOwn(cleaned, key) ) continue;
+    out[key] = (isPlainObject(value) && isPlainObject(cleaned[key])) ? pickGiven(value, cleaned[key]) : cleaned[key];
+  }
+  return out;
 }
 
 /**
  * Validate one custom preset.
  * @param {object} entry                 The raw stored or imported preset.
  * @param {Set<string>} groupKeys        Built-in group keys plus valid custom group ids.
- * @param {Function} [checkSchema]       Returns core's error message for a full config, or null.
+ * @param {Function} [checkSchema]       Returns `{config}` (core-cleaned) or `{error}` for a full config.
  * @returns {{preset: object}|{errors: string[]}}
  */
 function validateCustomPreset(entry, groupKeys, checkSchema = coreSchemaCheck) {
@@ -787,20 +802,25 @@ function validateCustomPreset(entry, groupKeys, checkSchema = coreSchemaCheck) {
   if ( typeof vision !== "boolean" ) errors.push("vision must be true or false");
   if ( (entry.description !== undefined) && (typeof entry.description !== "string") ) errors.push("description must be text");
 
+  // Stored as core cleans it, for only the keys the entry gave: it then matches the palette
+  // setting and placed lights, which core keeps cleaned, and no raw string survives the cast.
   let config = {};
   if ( !isPlainObject(entry.config) ) errors.push("config must be an object");
   else {
-    config = foundry.utils.deepClone(entry.config);
-    delete config.dim;
-    delete config.bright;
-    const full = lightConfig(config);
-    const type = full.animation?.type ?? null;
-    const animations = full.negative ? CONFIG.Canvas.darknessAnimations : CONFIG.Canvas.lightAnimations;
-    if ( (type !== null) && !Object.hasOwn(animations ?? {}, type) ) {
-      errors.push(`animation type "${type}" is not a ${full.negative ? "darkness" : "light"} animation`);
+    const given = foundry.utils.deepClone(entry.config);
+    delete given.dim;
+    delete given.bright;
+    const result = checkSchema(lightConfig(given));
+    if ( result.error ) errors.push(result.error);
+    else {
+      const cleaned = result.config;
+      const type = cleaned.animation?.type ?? null;
+      const animations = cleaned.negative ? CONFIG.Canvas.darknessAnimations : CONFIG.Canvas.lightAnimations;
+      if ( (type !== null) && !Object.hasOwn(animations ?? {}, type) ) {
+        errors.push(`animation type "${type}" is not a ${cleaned.negative ? "darkness" : "light"} animation`);
+      }
+      config = pickGiven(given, cleaned);
     }
-    const schemaError = checkSchema(full);
-    if ( schemaError ) errors.push(schemaError);
   }
   if ( errors.length ) return { errors };
   return { preset: { id, name, description: entry.description ?? "", icon, group: entry.group, brightRatio, walls, vision, config } };
@@ -851,7 +871,7 @@ function buildPack(raw) {
  * a new one is appended. Each file entry is validated on its own and invalid ones are skipped.
  * @param {*} currentRaw                 The current customPresets setting value.
  * @param {string} text                  The pack file's content.
- * @param {Function} [checkSchema]       Returns core's error message for a full config, or null.
+ * @param {Function} [checkSchema]       Returns `{config}` (core-cleaned) or `{error}` for a full config.
  * @returns {{ok: true, data: object, summary: object, skipped: {entry: *, errors: string[]}[]}
  *   |{ok: false, error: "parse"|"format"|"version"}} `data` is the new setting value in stored form.
  */
