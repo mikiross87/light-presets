@@ -64,6 +64,14 @@ const activations = [];
 const sceneUpdates = [];
 const warnings = [];
 let lastLighting;
+// Custom Presets window: answers DialogV2.wait/confirm give in order, the dialogs opened,
+// notifications shown, files offered for download and every setting write. Reset on every load.
+const dialogAnswers = [];
+const dialogs = [];
+const infos = [];
+const errorsShown = [];
+const savedFiles = [];
+const settingWrites = [];
 
 /** Load scripts/main.js against minimal Foundry stubs and return every preset tool, group by group. */
 async function loadPresetTools() {
@@ -74,13 +82,23 @@ async function loadPresetTools() {
     utils: {
       mergeObject, deepClone: structuredClone, diffObject, isEmpty: obj => !Object.keys(obj).length,
       // Core's escapeHTML handles exactly these five characters.
-      escapeHTML: value => String(value).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#x27;" })[c])
+      escapeHTML: value => String(value).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#x27;" })[c]),
+      randomID: () => "AbCdEfGh12345678",
+      saveDataToFile: (...args) => savedFiles.push(args),
+      readTextFromFile: async file => file.text
     },
     canvas: { layers: { LightingLayer: class { _updateDragPreview() {} } } },
     // Core's LightData, which accepts anything here: these tests cover the module's own checks.
     data: { LightData: class { constructor() {} } },
     applications: {
-      api: { ApplicationV2: class {} },
+      api: {
+        ApplicationV2: class {},
+        // Resolves to the next answer a test queued, as if the GM filled in and submitted the dialog.
+        DialogV2: {
+          wait: async config => { dialogs.push(config); return dialogAnswers.shift() ?? null; },
+          confirm: async config => { dialogs.push(config); return dialogAnswers.shift() ?? null; }
+        }
+      },
       sheets: { palette: { AmbientLightPalette: { SETTING_KEY: "ambientLightPalette", isActivePreset: () => false } } }
     }
   };
@@ -104,6 +122,7 @@ async function loadPresetTools() {
       },
       get: (namespace, key) => values.has(key) ? values.get(key) : registered[key].default,
       set: async (namespace, key, value) => {
+        settingWrites.push(key);
         values.set(key, value);
         registered[key]?.onChange?.(value);
         return value;
@@ -121,12 +140,18 @@ async function loadPresetTools() {
     }
   };
   globalThis.game.activeTool = "select";
+  globalThis.game.world = { id: "test-world" };
   activations.length = sceneUpdates.length = warnings.length = 0;
+  dialogAnswers.length = dialogs.length = infos.length = errorsShown.length = savedFiles.length = 0;
   globalThis.canvas = {
     lighting: { controlled: [] },
     scene: { updateEmbeddedDocuments: async (type, updates) => { sceneUpdates.push({ type, updates }); } }
   };
-  globalThis.ui.notifications = { warn: message => warnings.push(message) };
+  globalThis.ui.notifications = {
+    warn: message => warnings.push(message),
+    info: message => infos.push(message),
+    error: message => errorsShown.push(message)
+  };
   await import("../scripts/main.js");
 
   lastLighting = lighting;
@@ -219,6 +244,7 @@ test("every module string comes from lang/en.json, and every entry there is used
   // The warning is only requested when a Shift-click finds nothing to restyle.
   const { lighting } = await loadPresetTools();
   await clickPreset(lighting, "presetTorch", { shiftKey: true });
+  await driveCustomWindow();
   const own = [...requestedKeys].filter(k => k.startsWith("LIGHTPRESETS."));
   assert.ok(own.length, "the module requests no LIGHTPRESETS.* keys");
   const table = existsSync(EN_PATH) ? flatten(JSON.parse(readFileSync(EN_PATH, "utf8"))) : {};
@@ -914,4 +940,247 @@ test("custom toolbar: Configure Presets lists custom groups and presets with esc
   assert.ok(html.includes("Sci &amp; &lt;fi&gt;"));
   assert.ok(html.includes("Neon &lt;b&gt;"));
   assert.ok(!html.includes("<b>") && !html.includes("<fi>"));
+});
+
+/** Call one of the Custom Presets window's actions as core does: `this` is the window, target the button. */
+async function runAction(menus, action, id, app = { render() {} }) {
+  return await menus.customPresets.type.DEFAULT_OPTIONS.actions[action].call(app, new Event("click"), { dataset: { id } });
+}
+
+/** A form answer for presetForm, as FormDataExtended would read it. */
+const presetAnswer = (overrides = {}) => ({
+  name: "Brazier", description: "", icon: "fa-solid fa-fire-burner", group: "flame", brightRatio: 0.25, ...overrides
+});
+
+/** Every Custom Presets path that requests a string, for the coverage test. */
+async function driveCustomWindow() {
+  // Empty window, then one with a group and a preset; registerMenu requests the menu strings.
+  const empty = await loadPresetTools();
+  await new (empty.menus.customPresets.type)()._renderHTML();
+  const { menus } = await withCustom({ groups: [SCIFI], presets: [neon()] });
+  await new (menus.customPresets.type)()._renderHTML();
+  const { presetForm, importPack } = await import("../scripts/main.js");
+  // New preset (title), and edit with a capture (the Replace checkbox).
+  dialogAnswers.push(null, null);
+  await presetForm({ capture: { walls: true, vision: false, config: {} } });
+  await presetForm({ preset: storedPreset(), capture: { walls: true, vision: false, config: {} } });
+  // New group saved, edit group cancelled, invalid group refused (its reasons go to the console).
+  dialogAnswers.push({ name: "Ruins", icon: "" }, null, { name: "  ", icon: "" });
+  await runAction(menus, "newGroup");
+  await runAction(menus, "editGroup", CUSTOM_GROUP);
+  const { warn } = console;
+  console.warn = () => {};
+  try {
+    await runAction(menus, "newGroup");
+  } finally {
+    console.warn = warn;
+  }
+  // A group still holding presets, then a confirmed preset delete.
+  await runAction(menus, "deleteGroup", CUSTOM_GROUP);
+  dialogAnswers.push(true);
+  await runAction(menus, "deletePreset", CUSTOM_ID);
+  // Every import outcome.
+  for ( const text of ["{", packText({ format: "x" }), packText({ version: 2 }), packText()] ) await importPack({ text });
+}
+
+test("custom window: Custom Presets is a GM-only settings menu", async () => {
+  const { menus } = await loadPresetTools();
+  assert.equal(menus.customPresets?.restricted, true);
+  assert.equal(typeof menus.customPresets.type, "function");
+});
+
+test("custom window: lists custom groups and presets under their groups, built-ins included", async () => {
+  const { menus } = await withCustom({ groups: [SCIFI], presets: [neon(), customPreset()] });
+  const html = await new (menus.customPresets.type)()._renderHTML();
+  const actions = [...html.matchAll(/data-action="(\w+)"(?: data-id="([^"]+)")?/g)].map(m => [m[1], m[2]]);
+  assert.deepEqual(actions, [
+    ["editPreset", BRAZIER_ID], ["deletePreset", BRAZIER_ID],
+    ["editGroup", CUSTOM_GROUP], ["deleteGroup", CUSTOM_GROUP],
+    ["editPreset", CUSTOM_ID], ["deletePreset", CUSTOM_ID],
+    ["newGroup", undefined], ["import", undefined], ["export", undefined]
+  ]);
+  // Brazier sits under Flame, Neon Sign under Sci-fi; built-in groups without custom presets are left out.
+  assert.ok(html.indexOf("Flame") < html.indexOf("Brazier"));
+  assert.ok(html.indexOf("Sci-fi") < html.indexOf("Neon Sign"));
+  assert.ok(!html.includes("Atmosphere"));
+  assert.ok(html.includes('<input type="file" accept=".json,application/json"'));
+});
+
+test("custom window: names are escaped and only valid icon classes reach the HTML", async () => {
+  const name = '"><img src=x onerror=alert(1)>';
+  const icon = 'fa-x" onclick="y';
+  const { menus } = await withCustom({ groups: [{ ...SCIFI, name, icon }], presets: [neon({ name, icon, description: name })] });
+  const html = await new (menus.customPresets.type)()._renderHTML();
+  assert.ok(!html.includes(name), "raw name in the HTML");
+  assert.ok(!html.includes(icon), "raw icon in the HTML");
+  assert.ok(html.includes("&quot;&gt;&lt;img src=x onerror=alert(1)&gt;"));
+  assert.ok(html.includes('class="fa-solid fa-layer-group"'));
+  assert.ok(html.includes('class="fa-solid fa-lightbulb"'));
+});
+
+test("custom window: with nothing custom it says so", async () => {
+  const { menus } = await loadPresetTools();
+  const html = await new (menus.customPresets.type)()._renderHTML();
+  assert.ok(html.includes(EN["LIGHTPRESETS.Custom.Empty"]));
+});
+
+test("custom window: deleting a group that still has presets changes nothing and warns with the count", async () => {
+  const { menus } = await withCustom({ groups: [SCIFI], presets: [neon(), neon({ id: "custom-NNNNNNNNNNNNNNNN" })] });
+  settingWrites.length = 0;
+  await runAction(menus, "deleteGroup", CUSTOM_GROUP);
+  assert.deepEqual(settingWrites, []);
+  assert.equal(warnings.length, 1);
+  assert.ok(warnings[0].includes("2") && warnings[0].includes("Sci-fi"), warnings[0]);
+  assert.deepEqual(dialogs, [], "no confirmation is asked for a refused delete");
+});
+
+test("custom window: deleting an empty group removes it", async () => {
+  const { menus } = await withCustom({ groups: [SCIFI, { ...SCIFI, id: "custom-OOOOOOOOOOOOOOOO", name: "Other" }], presets: [] });
+  dialogAnswers.push(true);
+  let rendered = 0;
+  await runAction(menus, "deleteGroup", CUSTOM_GROUP, { render: () => rendered++ });
+  assert.deepEqual(game.settings.get("light-presets", "customPresets").groups.map(g => g.name), ["Other"]);
+  assert.equal(rendered, 1);
+  assert.equal(infos.length, 1);
+});
+
+test("custom window: deleting a preset asks first, then removes it from the setting", async () => {
+  const { menus } = await withCustom({ groups: [], presets: [customPreset(), neon({ group: "flame" })] });
+  settingWrites.length = 0;
+  dialogAnswers.push(false);
+  await runAction(menus, "deletePreset", BRAZIER_ID);
+  assert.deepEqual(settingWrites, [], "a declined confirmation changes nothing");
+  dialogAnswers.push(true);
+  await runAction(menus, "deletePreset", BRAZIER_ID);
+  assert.deepEqual(settingWrites, ["customPresets"]);
+  assert.deepEqual(game.settings.get("light-presets", "customPresets").presets.map(p => p.id), [CUSTOM_ID]);
+  assert.equal(dialogs.length, 2);
+});
+
+test("custom window: New Group stores a group with a fresh id, and an invalid one is refused", async () => {
+  const { menus } = await loadPresetTools();
+  dialogAnswers.push({ name: " Ruins ", icon: "fa-solid fa-dungeon" });
+  await runAction(menus, "newGroup");
+  assert.deepEqual(game.settings.get("light-presets", "customPresets").groups,
+    [{ id: "custom-AbCdEfGh12345678", name: "Ruins", icon: "fa-solid fa-dungeon" }]);
+  assert.equal(infos.length, 1);
+  settingWrites.length = 0;
+  const { warn } = console;
+  const logged = [];
+  console.warn = (...args) => logged.push(args);
+  try {
+    dialogAnswers.push({ name: "", icon: "" });
+    await runAction(menus, "newGroup");
+  } finally {
+    console.warn = warn;
+  }
+  assert.deepEqual(settingWrites, []);
+  assert.equal(errorsShown.length, 1);
+  assert.ok(logged.length > 0, "the reasons are logged");
+});
+
+test("custom window: Edit Group keeps the id and renames in place; cancelling changes nothing", async () => {
+  const { menus } = await withCustom({ groups: [SCIFI], presets: [] });
+  settingWrites.length = 0;
+  dialogAnswers.push(null);
+  await runAction(menus, "editGroup", CUSTOM_GROUP);
+  assert.deepEqual(settingWrites, []);
+  dialogAnswers.push({ name: "Space", icon: "fa-solid fa-user-astronaut" });
+  await runAction(menus, "editGroup", CUSTOM_GROUP);
+  assert.deepEqual(game.settings.get("light-presets", "customPresets").groups,
+    [{ id: CUSTOM_GROUP, name: "Space", icon: "fa-solid fa-user-astronaut" }]);
+});
+
+test("custom window: Edit Preset changes the form fields and keeps the light settings", async () => {
+  const stored = storedPreset({ id: BRAZIER_ID, config: { color: "#ff8800" }, walls: false });
+  const { menus } = await withCustom({ groups: [SCIFI], presets: [stored] });
+  dialogAnswers.push(presetAnswer({ name: "Iron Brazier", description: "Hot.", group: CUSTOM_GROUP, brightRatio: 0.5 }));
+  await runAction(menus, "editPreset", BRAZIER_ID);
+  const [preset] = game.settings.get("light-presets", "customPresets").presets;
+  assert.deepEqual(preset, {
+    ...stored, name: "Iron Brazier", description: "Hot.", icon: "fa-solid fa-fire-burner", group: CUSTOM_GROUP, brightRatio: 0.5
+  });
+  // No capture in this task, so no Replace checkbox in the form.
+  assert.ok(!dialogs[0].content.includes('name="replace"'));
+});
+
+test("custom window: presetForm builds a stored preset from the capture, or keeps the stored config", async () => {
+  const { presetForm } = await customTools();
+  const capture = { walls: true, vision: true, config: { color: "#00ff00" } };
+  dialogAnswers.push(presetAnswer());
+  assert.deepEqual(await presetForm({ capture }), {
+    id: "custom-AbCdEfGh12345678", name: "Brazier", description: "", icon: "fa-solid fa-fire-burner", group: "flame",
+    brightRatio: 0.25, walls: true, vision: true, config: { color: "#00ff00" }
+  });
+  const preset = storedPreset({ config: { color: "#123456" } });
+  dialogAnswers.push(presetAnswer({ replace: false }));
+  assert.deepEqual((await presetForm({ preset, capture })).config, { color: "#123456" });
+  assert.ok(dialogs[1].content.includes('name="replace"'));
+  dialogAnswers.push(presetAnswer({ replace: true }));
+  const replaced = await presetForm({ preset, capture });
+  assert.deepEqual([replaced.id, replaced.vision, replaced.config], [CUSTOM_ID, true, { color: "#00ff00" }]);
+  assert.equal(await presetForm({ preset, capture }), null, "cancel resolves to null");
+});
+
+test("custom window: the preset form lists every group and escapes the stored text", async () => {
+  const { presetForm } = await customTools();
+  await withCustom({ groups: [{ ...SCIFI, name: "<Sci>" }], presets: [] });
+  await presetForm({ preset: storedPreset({ name: '"><b>', description: "</textarea><b>", icon: 'fa-x" onclick="y' }) });
+  const { content } = dialogs[0];
+  const groups = [...content.matchAll(/<option value="([^"]+)"/g)].map(m => m[1]);
+  assert.deepEqual(groups, ["flame", "atmosphere", "magic", CUSTOM_GROUP]);
+  assert.ok(content.includes("&lt;Sci&gt;"));
+  assert.ok(!content.includes("<b>") && !content.includes('onclick="y'));
+});
+
+test("custom window: Import merges the file, writes once and notifies the summary", async () => {
+  const { importPack } = await customTools();
+  await game.settings.set("light-presets", "customPresets", { groups: [], presets: [storedPreset()] });
+  settingWrites.length = 0;
+  const { warn } = console;
+  const logged = [];
+  console.warn = (...args) => logged.push(args);
+  try {
+    const bad = { id: "nope", name: "Bad" };
+    await importPack({ text: packText({ groups: [PACK_GROUP, bad], presets: [storedPreset({ name: "Updated" })] }) });
+    assert.deepEqual(settingWrites, ["customPresets"]);
+    const stored = game.settings.get("light-presets", "customPresets");
+    assert.deepEqual([stored.groups.length, stored.presets[0].name], [1, "Updated"]);
+    assert.deepEqual(infos, [EN["LIGHTPRESETS.Custom.Notify.Imported"]
+      .replace("{presets}", 0).replace("{groups}", 1).replace("{updated}", 1).replace("{skipped}", 1)]);
+    // The file is parsed, so the skipped entry is an equal copy, not the same object.
+    assert.ok(logged.some(([message, entry, errors]) =>
+      (message === "Light Presets | skipped custom entry") && (JSON.stringify(entry) === JSON.stringify(bad)) && errors.length));
+  } finally {
+    console.warn = warn;
+  }
+});
+
+test("custom window: an unusable import file notifies the error and writes nothing", async () => {
+  const { importPack } = await customTools();
+  settingWrites.length = 0;
+  const cases = { "{": "ImportParse", [packText({ format: "x" })]: "ImportFormat", [packText({ version: 2 })]: "ImportVersion" };
+  for ( const [text, key] of Object.entries(cases) ) {
+    errorsShown.length = 0;
+    await importPack({ text });
+    assert.deepEqual(errorsShown, [EN[`LIGHTPRESETS.Custom.Notify.${key}`]], key);
+  }
+  assert.deepEqual(settingWrites, []);
+});
+
+test("custom window: the Import button opens the file picker", async () => {
+  const { menus } = await loadPresetTools();
+  let clicked = 0;
+  const app = { element: { querySelector: selector => (selector === 'input[type="file"]' ? { click: () => clicked++ } : null) } };
+  await runAction(menus, "import", undefined, app);
+  assert.equal(clicked, 1);
+});
+
+test("custom window: Export saves every custom entry as a pack named after the world", async () => {
+  const data = { groups: [SCIFI], presets: [storedPreset({ group: CUSTOM_GROUP })] };
+  const { menus } = await withCustom(data);
+  await runAction(menus, "export");
+  assert.deepEqual(savedFiles, [[
+    JSON.stringify({ format: "light-presets-pack", version: 1, ...data }, null, 2), "application/json", "light-presets-test-world.json"
+  ]]);
 });

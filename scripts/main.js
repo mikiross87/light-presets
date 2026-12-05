@@ -932,6 +932,316 @@ function registerCustom() {
   }
 }
 
+/** The stored customPresets value as plain arrays, ready to copy, change and write back. */
+function customRaw() {
+  const raw = game.settings.get(MODULE_ID, CUSTOM_SETTING);
+  return {
+    groups: Array.isArray(raw?.groups) ? [...raw.groups] : [],
+    presets: Array.isArray(raw?.presets) ? [...raw.presets] : []
+  };
+}
+
+/** Report an entry that failed validation: a translated notice, the reasons in the console. */
+function notifyInvalid(entry, errors) {
+  console.warn("Light Presets | skipped custom entry", entry, errors);
+  ui.notifications.error(t("Custom.Notify.Invalid"));
+}
+
+/** Store a validated entry in a list, replacing the one with its id or appending it. */
+async function writeCustom(list, item) {
+  const raw = customRaw();
+  const index = raw[list].findIndex(existing => existing?.id === item.id);
+  if ( index === -1 ) raw[list].push(item);
+  else raw[list][index] = item;
+  await game.settings.set(MODULE_ID, CUSTOM_SETTING, raw);
+  ui.notifications.info(t("Custom.Notify.Saved", { name: item.name }));
+  return true;
+}
+
+/** Validate and store a custom preset (stored form), notifying the outcome. */
+async function saveCustomPreset(preset) {
+  const groupKeys = new Set(allGroups().map(g => g.key));
+  const result = validateCustomPreset(preset, groupKeys);
+  if ( result.errors ) {
+    notifyInvalid(preset, result.errors);
+    return false;
+  }
+  return writeCustom("presets", result.preset);
+}
+
+/** Validate and store a custom group, notifying the outcome. */
+async function saveCustomGroup(group) {
+  const result = validateCustomGroup(group);
+  if ( result.errors ) {
+    notifyInvalid(group, result.errors);
+    return false;
+  }
+  return writeCustom("groups", result.group);
+}
+
+/**
+ * Delete a custom group or preset after the GM confirms. A group still holding presets is
+ * refused with their count: no cascade.
+ * @param {"group"|"preset"} kind
+ */
+async function deleteCustom(kind, id) {
+  const { groups, presets } = loadCustomData(game.settings.get(MODULE_ID, CUSTOM_SETTING));
+  const entry = (kind === "group" ? groups : presets).find(e => e.id === id);
+  if ( !entry ) return false;
+  if ( kind === "group" ) {
+    const count = presets.filter(p => p.group === id).length;
+    if ( count ) {
+      ui.notifications.warn(t("Custom.Notify.GroupNotEmpty", { name: entry.name, count }));
+      return false;
+    }
+  }
+  const name = foundry.utils.escapeHTML(entry.name);
+  const confirmed = await foundry.applications.api.DialogV2.confirm({
+    window: { title: t("Custom.DeleteTitle", { name: entry.name }) },
+    content: `<p>${t("Custom.DeleteContent", { name })}</p>`
+  });
+  if ( !confirmed ) return false;
+  const raw = customRaw();
+  const list = kind === "group" ? "groups" : "presets";
+  raw[list] = raw[list].filter(e => e?.id !== id);
+  await game.settings.set(MODULE_ID, CUSTOM_SETTING, raw);
+  ui.notifications.info(t("Custom.Notify.Deleted", { name: entry.name }));
+  return true;
+}
+
+/** An icon class safe for class="…": the given one when it is a Font Awesome class list, else the default. */
+const safeIcon = (icon, fallback) => (ICON_PATTERN.test(icon ?? "") ? icon : fallback);
+
+/** The shared name and icon fields of both forms. The icon preview follows the text as it is typed. */
+function nameIconFields(name, icon, defaultIcon) {
+  const { escapeHTML } = foundry.utils;
+  return `
+    <div class="form-group">
+      <label>${t("Custom.Field.Name")}</label>
+      <div class="form-fields"><input type="text" name="name" value="${escapeHTML(name)}" required autofocus></div>
+    </div>
+    <div class="form-group">
+      <label>${t("Custom.Field.Icon")}</label>
+      <div class="form-fields">
+        <i class="${safeIcon(icon, defaultIcon)}" data-icon-preview inert></i>
+        <input type="text" name="icon" value="${escapeHTML(icon)}" placeholder="${defaultIcon}">
+      </div>
+      <p class="hint">${t("Custom.Field.IconHint")}</p>
+    </div>`;
+}
+
+/** Show a form dialog and resolve to its values, or null when dismissed. */
+function formDialog(title, content, defaultIcon) {
+  return foundry.applications.api.DialogV2.wait({
+    window: { title },
+    position: { width: 480 },
+    content,
+    buttons: [{
+      action: "save", label: "SETTINGS.Save", icon: "fa-solid fa-floppy-disk", default: true,
+      callback: (event, button) => new foundry.applications.ux.FormDataExtended(button.form).object
+    }],
+    render: (event, dialog) => {
+      const input = dialog.element.querySelector('input[name="icon"]');
+      const preview = dialog.element.querySelector("[data-icon-preview]");
+      input.addEventListener("input", () => preview.className = safeIcon(input.value.trim(), defaultIcon));
+    }
+  });
+}
+
+/**
+ * The preset form, for a new preset or an edit. Light settings come from `capture`
+ * (`{ walls, vision, config }`, the light palette's current settings) for a new preset, or
+ * when editing with "Replace light settings" ticked; otherwise the stored ones are kept. The
+ * Replace checkbox is only offered when a capture is given.
+ * @returns {Promise<object|null>} A stored-form preset for validateCustomPreset, or null on cancel.
+ */
+async function presetForm({ preset = null, capture = null } = {}) {
+  const { escapeHTML } = foundry.utils;
+  const current = preset?.group ?? allGroups()[0].key;
+  const options = allGroups().map(({ key, label }) =>
+    `<option value="${key}"${key === current ? " selected" : ""}>${escapeHTML(label)}</option>`).join("");
+  const content = `
+    ${nameIconFields(preset?.name ?? "", preset?.icon ?? "", DEFAULT_PRESET_ICON)}
+    <div class="form-group stacked">
+      <label>${t("Custom.Field.Description")}</label>
+      <textarea name="description" rows="3">${escapeHTML(preset?.description ?? "")}</textarea>
+    </div>
+    <div class="form-group">
+      <label>${t("Custom.Field.Group")}</label>
+      <div class="form-fields"><select name="group">${options}</select></div>
+    </div>
+    <div class="form-group">
+      <label>${t("Custom.Field.BrightRatio")}</label>
+      <div class="form-fields"><input type="number" name="brightRatio" value="${preset?.brightRatio ?? 0.5}" min="0" max="1" step="0.05" required></div>
+      <p class="hint">${t("Custom.Field.BrightRatioHint")}</p>
+    </div>
+    ${(preset && capture) ? `
+    <div class="form-group">
+      <label class="checkbox"><input type="checkbox" name="replace"> ${t("Custom.Field.Replace")}</label>
+    </div>` : ""}`;
+  const title = preset ? t("Custom.EditPreset") : t("Custom.SaveAsPreset");
+  const data = await formDialog(title, content, DEFAULT_PRESET_ICON);
+  if ( !data ) return null;
+  const light = (preset && !data.replace) ? preset : capture;
+  return {
+    id: preset?.id ?? `custom-${foundry.utils.randomID(16)}`,
+    name: data.name,
+    description: data.description ?? "",
+    icon: data.icon?.trim() || DEFAULT_PRESET_ICON,
+    group: data.group,
+    brightRatio: data.brightRatio,
+    walls: light.walls,
+    vision: light.vision,
+    config: light.config
+  };
+}
+
+/**
+ * The group form: name and icon.
+ * @returns {Promise<{id: string, name: string, icon: string}|null>} Null on cancel.
+ */
+async function groupForm(group = null) {
+  const content = nameIconFields(group?.name ?? "", group?.icon ?? "", DEFAULT_GROUP_ICON);
+  const data = await formDialog(group ? t("Custom.EditGroup") : t("Custom.NewGroup"), content, DEFAULT_GROUP_ICON);
+  if ( !data ) return null;
+  return { id: group?.id ?? `custom-${foundry.utils.randomID(16)}`, name: data.name, icon: data.icon?.trim() || DEFAULT_GROUP_ICON };
+}
+
+/** Merge a pack file into the setting in one write, then notify the summary, or the error and write nothing. */
+async function importPack(file) {
+  const text = await foundry.utils.readTextFromFile(file);
+  const result = mergePack(game.settings.get(MODULE_ID, CUSTOM_SETTING), text);
+  if ( !result.ok ) {
+    const key = { parse: "ImportParse", format: "ImportFormat", version: "ImportVersion" }[result.error];
+    ui.notifications.error(t(`Custom.Notify.${key}`));
+    return false;
+  }
+  for ( const { entry, errors } of result.skipped ) console.warn("Light Presets | skipped custom entry", entry, errors);
+  await game.settings.set(MODULE_ID, CUSTOM_SETTING, result.data);
+  const { addedPresets, addedGroups, updated, skipped } = result.summary;
+  ui.notifications.info(t("Custom.Notify.Imported", { presets: addedPresets, groups: addedGroups, updated, skipped }));
+  return true;
+}
+
+/** Offer every valid custom group and preset as a pack file named after the world. */
+function exportPack() {
+  const pack = buildPack(game.settings.get(MODULE_ID, CUSTOM_SETTING));
+  foundry.utils.saveDataToFile(JSON.stringify(pack, null, 2), "application/json", `light-presets-${game.world.id}.json`);
+}
+
+/**
+ * Custom Presets: the GM's own groups and presets, listed by group, with Edit and Delete on each
+ * and New Group, Import and Export in the footer. Every action writes the customPresets setting
+ * at once (its onChange rebuilds the toolbar) and re-renders this window, so there is no Save.
+ * New presets come from the light palette's Save as Light Preset button.
+ */
+class CustomPresetsConfig extends foundry.applications.api.ApplicationV2 {
+  static DEFAULT_OPTIONS = {
+    id: "light-presets-custom",
+    window: { title: "LIGHTPRESETS.Custom.Name", icon: "fa-solid fa-palette", contentClasses: ["standard-form"] },
+    position: { width: 460 },
+    actions: {
+      newGroup: CustomPresetsConfig.#onNewGroup,
+      editGroup: CustomPresetsConfig.#onEditGroup,
+      deleteGroup: CustomPresetsConfig.#onDeleteGroup,
+      editPreset: CustomPresetsConfig.#onEditPreset,
+      deletePreset: CustomPresetsConfig.#onDeletePreset,
+      import: CustomPresetsConfig.#onImport,
+      export: CustomPresetsConfig.#onExport
+    }
+  };
+
+  /** @override */
+  async _renderHTML() {
+    // Names come from the GM or an imported file, icons only once they pass ICON_PATTERN,
+    // and every data-id is a validated custom id.
+    const { escapeHTML } = foundry.utils;
+    const { presets } = loadCustomData(game.settings.get(MODULE_ID, CUSTOM_SETTING));
+    const button = (action, id, icon, label) =>
+      `<button type="button" class="icon" data-action="${action}" data-id="${id}" data-tooltip="${escapeHTML(label)}" aria-label="${escapeHTML(label)}"><i class="${icon}" inert></i></button>`;
+    const edit = t("Custom.Edit");
+    const remove = t("Custom.Delete");
+    const fieldsets = allGroups().map(({ key, icon, label, custom }) => {
+      const members = presets.filter(p => p.group === key);
+      if ( !custom && !members.length ) return "";
+      const rows = members.map(p => `
+        <div class="form-group">
+          <label><i class="${safeIcon(p.icon, DEFAULT_PRESET_ICON)}" inert></i> ${escapeHTML(p.name)}</label>
+          <div class="form-fields">
+            ${button("editPreset", p.id, "fa-solid fa-pen-to-square", edit)}
+            ${button("deletePreset", p.id, "fa-solid fa-trash", remove)}
+          </div>
+        </div>`).join("");
+      const groupButtons = custom ? `
+        ${button("editGroup", key, "fa-solid fa-pen-to-square", edit)}
+        ${button("deleteGroup", key, "fa-solid fa-trash", remove)}` : "";
+      return `
+        <fieldset data-group="${key}">
+          <legend><i class="${safeIcon(icon, DEFAULT_GROUP_ICON)}" inert></i> ${escapeHTML(label)} ${groupButtons}</legend>
+          ${rows}
+        </fieldset>`;
+    }).join("");
+    return `<div class="standard-form scrollable">${fieldsets || `<p class="hint">${t("Custom.Empty")}</p>`}</div>
+      <footer class="form-footer">
+        <button type="button" data-action="newGroup"><i class="fa-solid fa-folder-plus" inert></i> ${t("Custom.NewGroup")}</button>
+        <button type="button" data-action="import"><i class="fa-solid fa-file-import" inert></i> ${t("Custom.Import")}</button>
+        <button type="button" data-action="export"><i class="fa-solid fa-file-export" inert></i> ${t("Custom.Export")}</button>
+      </footer>
+      <input type="file" accept=".json,application/json" hidden>`;
+  }
+
+  /** @override */
+  _replaceHTML(result, content) {
+    content.innerHTML = result;
+  }
+
+  /** The Import button clicks the hidden file input; picking a file imports it. */
+  _onRender(context, options) {
+    const input = this.element.querySelector('input[type="file"]');
+    input.addEventListener("change", async () => {
+      const [file] = input.files;
+      input.value = "";
+      if ( file && await importPack(file) ) this.render();
+    });
+  }
+
+  static async #onNewGroup() {
+    const group = await groupForm();
+    if ( group && await saveCustomGroup(group) ) this.render();
+  }
+
+  static async #onEditGroup(event, target) {
+    const group = customGroups.find(g => g.id === target.dataset.id);
+    if ( !group ) return;
+    const edited = await groupForm(group);
+    if ( edited && await saveCustomGroup(edited) ) this.render();
+  }
+
+  static async #onDeleteGroup(event, target) {
+    if ( await deleteCustom("group", target.dataset.id) ) this.render();
+  }
+
+  static async #onEditPreset(event, target) {
+    const { presets } = loadCustomData(game.settings.get(MODULE_ID, CUSTOM_SETTING));
+    const preset = presets.find(p => p.id === target.dataset.id);
+    if ( !preset ) return;
+    const edited = await presetForm({ preset, capture: null });
+    if ( edited && await saveCustomPreset(edited) ) this.render();
+  }
+
+  static async #onDeletePreset(event, target) {
+    if ( await deleteCustom("preset", target.dataset.id) ) this.render();
+  }
+
+  static #onImport() {
+    this.element.querySelector('input[type="file"]').click();
+  }
+
+  static #onExport() {
+    exportPack();
+  }
+}
+
 /** Custom presets load once world settings are readable, after the built-ins registered at init. */
 Hooks.once("setup", registerCustom);
 
@@ -969,6 +1279,14 @@ Hooks.once("init", () => {
     type: PresetVisibilityConfig,
     restricted: true
   });
+  game.settings.registerMenu(MODULE_ID, CUSTOM_SETTING, {
+    name: "LIGHTPRESETS.Custom.Name",
+    label: "LIGHTPRESETS.Custom.Name",
+    hint: "LIGHTPRESETS.Custom.Hint",
+    icon: "fa-solid fa-palette",
+    type: CustomPresetsConfig,
+    restricted: true
+  });
   for ( const [name, { icon, group, config, brightRatio = 0.5 }] of Object.entries(PRESETS) ) {
     if ( !(group in GROUPS) ) {
       console.warn(`Light Presets | preset "${name}" names unknown group "${group}" and will not be shown.`);
@@ -997,4 +1315,4 @@ Hooks.once("init", () => {
   };
 });
 
-export { validateCustomGroup, validateCustomPreset, loadCustomData, buildPack, mergePack };
+export { validateCustomGroup, validateCustomPreset, loadCustomData, buildPack, mergePack, presetForm, importPack };
