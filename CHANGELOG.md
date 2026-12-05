@@ -16,10 +16,10 @@ a GM would never notice (CI, tooling, docs) needs no entry.
 
 ### Added
 
-- Save your own light presets. Set up the light palette and click Save as Light
-  Preset, then manage your presets and groups under Configure Settings, Light
-  Presets, Custom Presets. Export them as a pack file and import it into
-  another world. (#60)
+- Save your own light presets. Set up the light palette and choose Save as
+  Light Preset from its header menu, then manage your presets and groups under
+  Configure Settings, Light Presets, Custom Presets. Export them as a pack file
+  and import it into another world. (#60)
 
 ## [1.5.0] - 2026-12-02
 
