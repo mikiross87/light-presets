@@ -162,7 +162,46 @@
       "RadiusPercent": "set by your drag distance; bright is {percent}% of the dim radius",
       "PresetHint": "Click to make this the default for new lights, then drag on the canvas to place one. Shift-click to restyle the selected lights.",
       "GroupPresets": "Presets",
-      "GroupHint": "Click to open this group. The pip marks the group holding your active preset."
+      "GroupHint": "Click to open this group. The pip marks the group holding your active preset.",
+      "CustomPreset": "Custom preset"
+    },
+    "Custom": {
+      "Name": "Custom Presets",
+      "Hint": "Edit, delete, import and export your own presets and groups. To make a new preset, set up the light palette and use its Save as Light Preset button.",
+      "Empty": "No custom presets or groups yet.",
+      "SaveAsPreset": "Save as Light Preset",
+      "EditPreset": "Edit Custom Preset",
+      "NewGroup": "New Group",
+      "EditGroup": "Edit Custom Group",
+      "Import": "Import",
+      "Export": "Export",
+      "Edit": "Edit",
+      "Delete": "Delete",
+      "GroupEdit": "Edit group",
+      "GroupDelete": "Delete group",
+      "DuplicateWarning": "Saved, but this light is identical to {name}. Both now appear in the toolbar.",
+      "DeleteTitle": "Delete {name}",
+      "DeleteContent": "Delete {name}? This can't be undone. Lights already placed with it keep their look.",
+      "Field": {
+        "Name": "Name",
+        "Description": "Description",
+        "Icon": "Icon",
+        "IconHint": "Font Awesome classes, such as fa-solid fa-fire. Left empty or invalid, the default icon is used.",
+        "Group": "Group",
+        "BrightRatio": "Bright ratio",
+        "BrightRatioHint": "The bright radius as a share of the dim radius you drag: 0 for dim only, 0.5 like core.",
+        "Replace": "Replace light settings with the light palette's current settings"
+      },
+      "Notify": {
+        "Saved": "Saved {name}.",
+        "Deleted": "Deleted {name}.",
+        "Invalid": "Couldn't save: some values are invalid. The console (F12) lists why.",
+        "GroupNotEmpty": "{name} still holds {count} preset(s). Move or delete them first.",
+        "Imported": "Imported {presets} preset(s) and {groups} group(s): {updated} updated, {skipped} skipped.",
+        "ImportParse": "That file isn't valid JSON.",
+        "ImportFormat": "That file isn't a Light Presets pack.",
+        "ImportVersion": "That pack's format version isn't supported by this version of Light Presets."
+      }
     }
   }
 }
