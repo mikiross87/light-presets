@@ -687,6 +687,121 @@ Hooks.on("preCreateAmbientLight", document => {
   }
 });
 
+/** World setting holding the GM's own presets and groups: `{ groups: [], presets: [] }`. */
+const CUSTOM_SETTING = "customPresets";
+
+const CUSTOM_ID_PATTERN = /^custom-[A-Za-z0-9]{16}$/;
+const ICON_PATTERN = /^fa-[a-z-]+( fa-[a-z0-9-]+)+$/;
+const DEFAULT_PRESET_ICON = "fa-solid fa-lightbulb";
+const DEFAULT_GROUP_ICON = "fa-solid fa-layer-group";
+
+const isPlainObject = value => !!value && (typeof value === "object") && !Array.isArray(value);
+
+/** Shared by groups and presets: a trimmed 1-64 character name and a Font Awesome icon (default when invalid). */
+function validateCustomCommon(entry, defaultIcon, errors) {
+  if ( !CUSTOM_ID_PATTERN.test(entry.id) ) errors.push("id must be \"custom-\" followed by 16 letters or digits");
+  const name = (typeof entry.name === "string") ? entry.name.trim() : "";
+  if ( !name || (name.length > 64) ) errors.push("name must be 1 to 64 characters");
+  const icon = ((typeof entry.icon === "string") && ICON_PATTERN.test(entry.icon)) ? entry.icon : defaultIcon;
+  return { id: entry.id, name, icon };
+}
+
+/**
+ * Validate one custom group.
+ * @returns {{group: {id: string, name: string, icon: string}}|{errors: string[]}}
+ */
+function validateCustomGroup(entry) {
+  if ( !isPlainObject(entry) ) return { errors: ["group must be an object"] };
+  const errors = [];
+  const group = validateCustomCommon(entry, DEFAULT_GROUP_ICON, errors);
+  return errors.length ? { errors } : { group };
+}
+
+/**
+ * Check a full light config against core's LightData schema in strict mode. dim and bright are
+ * required there but dropped from presets (the drag supplies them), so they are filled in first.
+ * @returns {string|null} Core's error message, or null when valid.
+ */
+function coreSchemaCheck(fullConfig) {
+  try {
+    new foundry.data.LightData({ ...fullConfig, dim: 0, bright: 0 }, { strict: true });
+    return null;
+  } catch(err) {
+    return err.message;
+  }
+}
+
+/**
+ * Validate one custom preset.
+ * @param {object} entry                 The raw stored or imported preset.
+ * @param {Set<string>} groupKeys        Built-in group keys plus valid custom group ids.
+ * @param {Function} [checkSchema]       Returns core's error message for a full config, or null.
+ * @returns {{preset: object}|{errors: string[]}}
+ */
+function validateCustomPreset(entry, groupKeys, checkSchema = coreSchemaCheck) {
+  if ( !isPlainObject(entry) ) return { errors: ["preset must be an object"] };
+  const errors = [];
+  const { id, name, icon } = validateCustomCommon(entry, DEFAULT_PRESET_ICON, errors);
+  if ( !groupKeys.has(entry.group) ) errors.push(`group "${entry.group}" does not exist`);
+  const { brightRatio } = entry;
+  if ( (typeof brightRatio !== "number") || !Number.isFinite(brightRatio) || (brightRatio < 0) || (brightRatio > 1) ) {
+    errors.push("brightRatio must be a number from 0 to 1");
+  }
+  const { walls = true, vision = false } = entry;
+  if ( typeof walls !== "boolean" ) errors.push("walls must be true or false");
+  if ( typeof vision !== "boolean" ) errors.push("vision must be true or false");
+  if ( (entry.description !== undefined) && (typeof entry.description !== "string") ) errors.push("description must be text");
+
+  let config = {};
+  if ( !isPlainObject(entry.config) ) errors.push("config must be an object");
+  else {
+    config = foundry.utils.deepClone(entry.config);
+    delete config.dim;
+    delete config.bright;
+    const full = lightConfig(config);
+    const type = full.animation?.type ?? null;
+    const animations = full.negative ? CONFIG.Canvas.darknessAnimations : CONFIG.Canvas.lightAnimations;
+    if ( (type !== null) && !Object.hasOwn(animations ?? {}, type) ) {
+      errors.push(`animation type "${type}" is not a ${full.negative ? "darkness" : "light"} animation`);
+    }
+    const schemaError = checkSchema(full);
+    if ( schemaError ) errors.push(schemaError);
+  }
+  if ( errors.length ) return { errors };
+  return { preset: { id, name, description: entry.description ?? "", icon, group: entry.group, brightRatio, walls, vision, config } };
+}
+
+/**
+ * Turn the raw customPresets setting into clean groups and presets, plus what was skipped and why.
+ * Never throws: anything that is not the expected shape is skipped or ignored.
+ * @returns {{groups: object[], presets: object[], skipped: {entry: *, errors: string[]}[]}}
+ */
+function loadCustomData(raw, checkSchema = coreSchemaCheck) {
+  const out = { groups: [], presets: [], skipped: [] };
+  if ( !isPlainObject(raw) ) return out;
+  const seen = new Set();
+  for ( const entry of Array.isArray(raw.groups) ? raw.groups : [] ) {
+    const result = validateCustomGroup(entry);
+    if ( result.errors ) out.skipped.push({ entry, errors: result.errors });
+    else if ( seen.has(result.group.id) ) out.skipped.push({ entry, errors: ["duplicate id"] });
+    else {
+      seen.add(result.group.id);
+      out.groups.push(result.group);
+    }
+  }
+  const groupKeys = new Set([...Object.keys(GROUPS), ...out.groups.map(g => g.id)]);
+  for ( const entry of Array.isArray(raw.presets) ? raw.presets : [] ) {
+    const result = validateCustomPreset(entry, groupKeys, checkSchema);
+    if ( result.errors ) out.skipped.push({ entry, errors: result.errors });
+    else if ( seen.has(result.preset.id) ) out.skipped.push({ entry, errors: ["duplicate id"] });
+    else {
+      seen.add(result.preset.id);
+      out.presets.push(result.preset);
+    }
+  }
+  return out;
+}
+
 /**
  * Resolve the preset table once, and patch the drag preview.
  *
@@ -702,6 +817,12 @@ Hooks.once("init", () => {
     type: Array,
     default: [],
     onChange: onHiddenPresetsChange
+  });
+  game.settings.register(MODULE_ID, CUSTOM_SETTING, {
+    scope: "world",
+    config: false,
+    type: Object,
+    default: { groups: [], presets: [] }
   });
   game.settings.registerMenu(MODULE_ID, "presetVisibility", {
     name: "LIGHTPRESETS.Visibility.Name",
@@ -737,3 +858,5 @@ Hooks.once("init", () => {
     preview.initializeLightSource();
   };
 });
+
+export { validateCustomGroup, validateCustomPreset, loadCustomData };

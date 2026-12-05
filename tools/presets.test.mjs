@@ -501,3 +501,109 @@ test("Shift-click leaves the palette and the tool alone", async () => {
   assert.equal(game.settings.get("core", "ambientLightPalette"), before);
   assert.deepEqual(activations, []);
 });
+
+/** The custom-data validators, reached through main.js's exports once loadPresetTools() has stubbed Foundry. */
+async function customTools() {
+  await loadPresetTools();
+  return await import("../scripts/main.js");
+}
+
+// Stands in for core's LightData check, which these tests do not load.
+const stubSchema = config => (config.color === "not-a-colour" ? "bad colour" : null);
+const CUSTOM_GROUP = "custom-k3Jd9aQ2k3Jd9aQ2";
+const CUSTOM_ID = "custom-Zp81fLq0Zp81fLq0";
+const presetEntry = (overrides = {}) => ({ id: CUSTOM_ID, name: "Neon Sign", group: "flame", brightRatio: 0.25, config: {}, ...overrides });
+
+test("custom data: a valid group round-trips and bad names or ids are rejected", async () => {
+  const { validateCustomGroup } = await customTools();
+  const group = { id: "custom-k3Jd9aQ2k3Jd9aQ2", name: "Sci-fi", icon: "fa-solid fa-rocket" };
+  assert.deepEqual(validateCustomGroup(group), { group });
+  for ( const bad of [{ ...group, name: undefined }, { ...group, name: "   " }, { ...group, name: "x".repeat(65) }, { ...group, id: "presetTorch" }] ) {
+    assert.ok(validateCustomGroup(bad).errors.length > 0, JSON.stringify(bad));
+  }
+});
+
+test("custom data: an invalid icon is replaced by the default and the entry is kept", async () => {
+  const { validateCustomGroup, validateCustomPreset } = await customTools();
+  const icon = 'fa-x" onclick="y';
+  assert.equal(validateCustomGroup({ id: "custom-k3Jd9aQ2k3Jd9aQ2", name: "G", icon }).group.icon, "fa-solid fa-layer-group");
+  assert.equal(validateCustomPreset(presetEntry({ icon }), new Set(["flame"]), stubSchema).preset.icon, "fa-solid fa-lightbulb");
+});
+
+test("custom data: a preset's group must be built-in or a known custom group", async () => {
+  const { validateCustomPreset } = await customTools();
+  const keys = new Set(["flame", CUSTOM_GROUP]);
+  assert.ok(validateCustomPreset(presetEntry(), keys, stubSchema).preset);
+  assert.ok(validateCustomPreset(presetEntry({ group: CUSTOM_GROUP }), keys, stubSchema).preset);
+  assert.ok(validateCustomPreset(presetEntry({ group: "nope" }), keys, stubSchema).errors.length > 0);
+});
+
+test("custom data: brightRatio is a number from 0 to 1", async () => {
+  const { validateCustomPreset } = await customTools();
+  const keys = new Set(["flame"]);
+  for ( const brightRatio of [-0.1, 1.5, NaN, "0.5"] ) {
+    assert.ok(validateCustomPreset(presetEntry({ brightRatio }), keys, stubSchema).errors.length > 0, String(brightRatio));
+  }
+  for ( const brightRatio of [0, 1] ) {
+    assert.ok(validateCustomPreset(presetEntry({ brightRatio }), keys, stubSchema).preset, String(brightRatio));
+  }
+});
+
+test("custom data: animation type must exist for the kind of source", async () => {
+  const { validateCustomPreset } = await customTools();
+  const keys = new Set(["flame"]);
+  const check = (type, negative) => validateCustomPreset(presetEntry({ config: { negative, animation: { type } } }), keys, stubSchema);
+  assert.ok(check("torch", false).preset);
+  assert.ok(check("magicalGloom", false).errors.length > 0);
+  assert.ok(check("magicalGloom", true).preset);
+  assert.ok(check("nonsense", false).errors.length > 0);
+  assert.ok(check(null, false).preset);
+  assert.ok(validateCustomPreset(presetEntry({ config: { color: "#ffffff" } }), keys, stubSchema).preset);
+});
+
+test("custom data: the core schema check's message is reported", async () => {
+  const { validateCustomPreset } = await customTools();
+  const { errors } = validateCustomPreset(presetEntry({ config: { color: "not-a-colour" } }), new Set(["flame"]), stubSchema);
+  assert.ok(errors.includes("bad colour"));
+});
+
+test("custom data: dim and bright are dropped from the stored config", async () => {
+  const { validateCustomPreset } = await customTools();
+  const { preset } = validateCustomPreset(presetEntry({ config: { dim: 30, bright: 15, color: "#ffffff" } }), new Set(["flame"]), stubSchema);
+  assert.deepEqual(preset.config, { color: "#ffffff" });
+  assert.equal(preset.description, "");
+});
+
+test("custom data: walls and vision default to true and false and must be booleans", async () => {
+  const { validateCustomPreset } = await customTools();
+  const keys = new Set(["flame"]);
+  const { preset } = validateCustomPreset(presetEntry(), keys, stubSchema);
+  assert.equal(preset.walls, true);
+  assert.equal(preset.vision, false);
+  assert.ok(validateCustomPreset(presetEntry({ walls: "yes" }), keys, stubSchema).errors.length > 0);
+  assert.ok(validateCustomPreset(presetEntry({ vision: 1 }), keys, stubSchema).errors.length > 0);
+});
+
+test("custom data: loading never throws and skips what it cannot use", async () => {
+  const { loadCustomData } = await customTools();
+  for ( const raw of [null, "x", {}] ) assert.deepEqual(loadCustomData(raw, stubSchema), { groups: [], presets: [], skipped: [] });
+  const ok = { id: "custom-k3Jd9aQ2k3Jd9aQ2", name: "Sci-fi" };
+  const bad = { id: "nope", name: "Bad" };
+  const inBadGroup = presetEntry({ group: "nope" });
+  const loaded = loadCustomData({ groups: [ok, bad], presets: [inBadGroup] }, stubSchema);
+  assert.equal(loaded.groups.length, 1);
+  assert.deepEqual(loaded.presets, []);
+  assert.equal(loaded.skipped.length, 2);
+  assert.deepEqual(loadCustomData({ groups: "x", presets: [null, 5] }, stubSchema).presets, []);
+});
+
+test("custom data: duplicate ids keep the first entry", async () => {
+  const { loadCustomData } = await customTools();
+  const { presets } = loadCustomData({ presets: [presetEntry({ name: "First" }), presetEntry({ name: "Second" })] }, stubSchema);
+  assert.deepEqual(presets.map(p => p.name), ["First"]);
+});
+
+test("custom data: the setting is registered with an empty default", async () => {
+  await loadPresetTools();
+  assert.deepEqual(game.settings.get("light-presets", "customPresets"), { groups: [], presets: [] });
+});
