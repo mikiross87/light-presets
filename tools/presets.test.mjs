@@ -1184,3 +1184,26 @@ test("custom window: Export saves every custom entry as a pack named after the w
     JSON.stringify({ format: "light-presets-pack", version: 1, ...data }, null, 2), "application/json", "light-presets-test-world.json"
   ]]);
 });
+
+test("custom window: GM names are escaped in notifications, which core renders as HTML", async () => {
+  // Core's notify only escapes `format` values; a finished message is merely cleanHTML'd, which keeps <img src>.
+  const name = '<img src="https://host/pixel">';
+  const escaped = "&lt;img src=&quot;https://host/pixel&quot;&gt;";
+  const { menus } = await withCustom({ groups: [{ ...SCIFI, name }], presets: [neon({ name })] });
+  await runAction(menus, "deleteGroup", CUSTOM_GROUP);
+  dialogAnswers.push(presetAnswer({ name, group: CUSTOM_GROUP }), true);
+  await runAction(menus, "editPreset", CUSTOM_ID);
+  await runAction(menus, "deletePreset", CUSTOM_ID);
+  const shown = [...warnings, ...infos];
+  assert.equal(shown.length, 3);
+  for ( const message of shown ) {
+    assert.ok(message.includes(escaped), message);
+    assert.ok(!message.includes("<img"), message);
+  }
+});
+
+test("custom window: the bright ratio accepts any value from 0 to 1, such as an imported 0.33", async () => {
+  const { presetForm } = await customTools();
+  await presetForm({ preset: storedPreset({ brightRatio: 0.33 }) });
+  assert.match(dialogs[0].content, /<input type="number" name="brightRatio" value="0.33" min="0" max="1" step="any" required>/);
+});
