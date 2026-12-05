@@ -893,6 +893,8 @@ function mergePack(currentRaw, text, checkSchema = coreSchemaCheck) {
   const summary = { addedPresets: 0, addedGroups: 0, updated: 0, skipped: 0 };
   const skipped = [];
   const seen = new Set();
+  // Groups and presets share one id space on load, so an id the other list already holds would be dropped there.
+  const inList = (list, id) => list.some(existing => existing?.id === id);
   const skip = (entry, errors) => {
     skipped.push({ entry, errors });
     summary.skipped++;
@@ -912,7 +914,7 @@ function mergePack(currentRaw, text, checkSchema = coreSchemaCheck) {
   for ( const entry of Array.isArray(pack.groups) ? pack.groups : [] ) {
     const result = validateCustomGroup(entry);
     if ( result.errors ) skip(entry, result.errors);
-    else if ( seen.has(result.group.id) ) skip(entry, ["duplicate id"]);
+    else if ( seen.has(result.group.id) || inList(data.presets, result.group.id) ) skip(entry, ["duplicate id"]);
     else {
       seen.add(result.group.id);
       groupKeys.add(result.group.id);
@@ -922,7 +924,7 @@ function mergePack(currentRaw, text, checkSchema = coreSchemaCheck) {
   for ( const entry of Array.isArray(pack.presets) ? pack.presets : [] ) {
     const result = validateCustomPreset(entry, groupKeys, checkSchema);
     if ( result.errors ) skip(entry, result.errors);
-    else if ( seen.has(result.preset.id) ) skip(entry, ["duplicate id"]);
+    else if ( seen.has(result.preset.id) || inList(data.groups, result.preset.id) ) skip(entry, ["duplicate id"]);
     else {
       seen.add(result.preset.id);
       place(data.presets, result.preset, "addedPresets");
@@ -1026,6 +1028,9 @@ async function deleteCustom(kind, id) {
   const list = kind === "group" ? "groups" : "presets";
   raw[list] = raw[list].filter(e => e?.id !== id);
   await game.settings.set(MODULE_ID, CUSTOM_SETTING, raw);
+  // A hidden id would otherwise outlive its preset and hide it again when a pack brings it back.
+  const hidden = game.settings.get(MODULE_ID, HIDDEN_SETTING);
+  if ( hidden.includes(id) ) await game.settings.set(MODULE_ID, HIDDEN_SETTING, hidden.filter(h => h !== id));
   ui.notifications.info(t("Custom.Notify.Deleted", { name }));
   return true;
 }
@@ -1356,6 +1361,8 @@ Hooks.once("init", () => {
       onHiddenPresetsChange();
       // Another GM's change, or a save from the palette header, also reaches an open window.
       foundry.applications.instances.get(CustomPresetsConfig.DEFAULT_OPTIONS.id)?.render();
+      // Configure Presets lists custom presets too; a stale form would save a stale hidden list.
+      foundry.applications.instances.get(PresetVisibilityConfig.DEFAULT_OPTIONS.id)?.render();
     }
   });
   game.settings.registerMenu(MODULE_ID, "presetVisibility", {
